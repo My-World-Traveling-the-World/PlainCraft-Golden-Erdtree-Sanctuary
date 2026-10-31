@@ -101,30 +101,46 @@ final class SnapshotVoxyImporter {
         }
         long session = SESSION.get();
         VoxySnapshotImportGate.setActive(true);
-        setImportState("active");
-        client.setScreen(new SnapshotVoxyImportScreen());
-        shutdownVoxyRenderer(client);
-        Thread worker = new Thread(() -> {
-            try {
-                MultiplayerVoxySnapshotImporter.importSnapshot(
-                    client,
-                    world,
-                    payload,
-                    () -> SESSION.get() == session && client.level == world
-                );
-                setImportState("completed");
-            } catch (MultiplayerVoxySnapshotImporter.AlreadyImportedException exception) {
-                setImportState("completed");
-                LOGGER.info("Golden Erdtree multiplayer Voxy snapshot already matches this world; import skipped.");
-            } catch (Throwable throwable) {
-                setImportState("failed");
-                LOGGER.error("Golden Erdtree multiplayer Voxy snapshot import failed; retry marker retained.", throwable);
-            } finally {
-                client.execute(() -> finish(client, world, true));
-            }
-        }, "Golden-Erdtree-Multiplayer-Voxy-Import");
-        worker.setDaemon(true);
-        worker.start();
+        try {
+            setImportState("active");
+            client.setScreen(new SnapshotVoxyImportScreen());
+            shutdownVoxyRenderer(client);
+            Thread worker = new Thread(() -> {
+                try {
+                    MultiplayerVoxySnapshotImporter.importSnapshot(
+                        client,
+                        world,
+                        payload,
+                        () -> SESSION.get() == session && client.level == world
+                    );
+                    setImportState("completed");
+                } catch (MultiplayerVoxySnapshotImporter.AlreadyImportedException exception) {
+                    setImportState("completed");
+                    LOGGER.info("Golden Erdtree multiplayer Voxy snapshot already matches this world; import skipped.");
+                } catch (Throwable throwable) {
+                    setImportState("failed");
+                    LOGGER.error("Golden Erdtree multiplayer Voxy snapshot import failed; retry marker retained.", throwable);
+                } finally {
+                    client.execute(() -> finish(client, world, true));
+                }
+            }, "Golden-Erdtree-Multiplayer-Voxy-Import");
+            worker.setDaemon(true);
+            worker.start();
+        } catch (Throwable startFailure) {
+            // The VSS hold must never outlive the import attempt. `finish()` is the only
+            // other place that clears it, and it runs from the worker's finally block —
+            // so a throw between setActive(true) and worker.start() would leak the hold
+            // until VSS's own MAX_HOLD_MILLIS (60 s) expiry. Release it here instead of
+            // relying on that self-heal: while held, no LOD is declared or decoded.
+            VoxySnapshotImportGate.setActive(false);
+            RUNNING.set(false);
+            setImportState("failed");
+            LOGGER.error(
+                "Golden Erdtree multiplayer Voxy snapshot import could not be started; "
+                    + "VSS LOD hold released and retry marker retained.",
+                startFailure
+            );
+        }
     }
 
     private static void startSingleplayer(Minecraft client) {
