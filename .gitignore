@@ -6,3 +6,8 @@ out/
 bin/
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
+
+# 本地备份/临时文件
+*.bak-v
+*.bak-*
+_*.txt
