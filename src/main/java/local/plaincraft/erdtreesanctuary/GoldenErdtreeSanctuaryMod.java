@@ -87,6 +87,10 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
         });
         ServerWorldEvents.LOAD.register((server, level) -> {
             if (level.dimension() != Level.OVERWORLD) return;
+            // 0.7.13：登记主世界 BiomeSource，供 BiomeSourceMixin#possibleBiomes 做维度隔离。
+            // 必须在任何区块生成之前完成，因此放在本回调最前面。
+            SanctuaryRuntime.markOverworldSource(
+                level.getChunkSource().getGenerator().getBiomeSource());
             SanctuarySavedData data = data(level);
             boolean newWorld = !data.initialized();
             var sampler = level.getChunkSource().randomState().sampler();
@@ -109,6 +113,8 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
         });
         ServerWorldEvents.UNLOAD.register((server, level) -> {
             if (level.dimension() == Level.OVERWORLD) {
+                SanctuaryRuntime.unmarkOverworldSource(
+                    level.getChunkSource().getGenerator().getBiomeSource());
                 SanctuaryRuntime.unregister(level.getChunkSource().randomState().sampler());
             }
         });

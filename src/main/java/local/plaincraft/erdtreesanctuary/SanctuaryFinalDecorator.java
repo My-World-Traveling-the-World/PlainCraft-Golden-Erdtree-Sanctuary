@@ -109,6 +109,32 @@ public final class SanctuaryFinalDecorator {
         "regions_unexplored:tree/redwood_medium", "natures_spirit:cypress_tree",
         "natures_spirit:large_redwood_tree"
     );
+    
+    // v2 新增：主题林区
+    private static final List<String> WHITE_BIRCH_GROVE = List.of(
+        "minecraft:birch", "minecraft:birch", "minecraft:birch",
+        "biomeswevegone:white_sakura_tree3", "biomeswevegone:white_sakura_tree6"
+    );
+    private static final List<String> SAKURA_GROVE = List.of(
+        "biomeswevegone:white_sakura_tree3", "biomeswevegone:white_sakura_tree6",
+        "minecraft:cherry", "mysticsbiomes:pink_cherry_tree", "mysticsbiomes:white_cherry_tree"
+    );
+    private static final List<String> RAINBOW_EUCALYPTUS = List.of(
+        "biomeswevegone:rainbow_eucalyptus_tree1", "biomeswevegone:rainbow_eucalyptus_large_tree1"
+    );
+    private static final List<String> WILLOW_WETLAND = List.of(
+        "natures_spirit:willow_tree", "biomesoplenty:willow_tree",
+        "regions_unexplored:tree/big_willow", "natures_spirit:cypress_tree"
+    );
+    private static final List<String> REDWOOD_FOREST = List.of(
+        "biomesoplenty:redwood_tree_medium", "natures_spirit:large_redwood_tree",
+        "biomeswevegone:large_oak_tree2", "regions_unexplored:tree/redwood_medium"
+    );
+    private static final List<String> MIXED_DECIDUOUS = List.of(
+        "minecraft:oak", "minecraft:birch", "minecraft:fancy_oak", "minecraft:cherry",
+        "minecraft:dark_oak", "biomesoplenty:origin_tree", "biomesoplenty:jacaranda_tree",
+        "biomeswevegone:aspen_tree3", "biomeswevegone:silver_maple_tree3"
+    );
 
     private SanctuaryFinalDecorator() {
     }
@@ -171,34 +197,55 @@ public final class SanctuaryFinalDecorator {
     private static void placeMixedTree(WorldGenLevel level, ChunkGenerator generator, SanctuaryLayout layout,
                                        int minX, int minZ, RandomSource random) {
         double centerDistance = layout.distanceToCenter(minX + 8, minZ + 8);
-        int attempts = centerDistance < 700.0 ? 1 : centerDistance < 1450.0 ? 2
-            : centerDistance < 2100.0 ? 3 : 2;
+        int attempts = centerDistance < 700.0 ? 2 : centerDistance < 1450.0 ? 3
+            : centerDistance < 2100.0 ? 4 : 3;
         for (int attempt = 0; attempt < attempts; attempt++) {
             int blockX = minX + 3 + random.nextInt(10);
             int blockZ = minZ + 3 + random.nextInt(10);
             double distance = layout.distanceToCenter(blockX, blockZ);
             if (distance < 360.0 || layout.fieldKind(blockX, blockZ) != SanctuaryLayout.FieldKind.NONE
                 || layout.trailStrength(blockX, blockZ) > 0.0) continue;
-            double chance = distance < 700.0 ? 0.16 : distance < 1450.0 ? 0.46
-                : distance < 2000.0 ? 0.64 : 0.44;
+            double chance = distance < 700.0 ? 0.20 : distance < 1450.0 ? 0.52
+                : distance < 2000.0 ? 0.68 : 0.48;
             SanctuaryLayout.LandscapeZone zone = layout.dryLandscapeZone(blockX, blockZ);
             chance += switch (zone) {
-                case GROVE -> 0.18;
+                case GROVE -> 0.22;
                 case FLOWER_MEADOW -> -0.16;
                 case OPEN_MEADOW -> -0.04;
                 case ROCKY_SLOPE -> -0.08;
                 case WETLAND -> -0.35;
             };
-            chance += Math.max(-0.04, Math.min(0.12, layout.forestStrength(blockX, blockZ) * 0.14));
+            chance += Math.max(-0.04, Math.min(0.14, layout.forestStrength(blockX, blockZ) * 0.16));
             if (random.nextDouble() >= chance || layout.riverStrength(blockX, blockZ) > 0.0) continue;
             int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
             if (!isGentleSurface(level, blockX, surfaceY, blockZ, 4)) continue;
             double tallChance = zone == SanctuaryLayout.LandscapeZone.ROCKY_SLOPE ? 0.56
                 : zone == SanctuaryLayout.LandscapeZone.GROVE ? 0.42
                 : distance > 1450.0 ? 0.32 : 0.18;
-            List<String> choices = zone == SanctuaryLayout.LandscapeZone.ROCKY_SLOPE ? SLOPE_TREES
-                : random.nextDouble() < tallChance ? TALL_TREES
-                : distance < 1450.0 ? MIDDLE_TREES : OUTER_TREES;
+            
+            // v2: 主题林区选择
+            int forestRegionId = (int)(layout.forestStrength(blockX, blockZ) * 3.0 + 3.0);
+            forestRegionId = Math.floorMod(forestRegionId + (int)(distance / 400.0), 6);
+            List<String> choices;
+            if (zone == SanctuaryLayout.LandscapeZone.ROCKY_SLOPE) {
+                choices = SLOPE_TREES;
+            } else if (random.nextDouble() < tallChance) {
+                choices = switch (forestRegionId) {
+                    case 0 -> WHITE_BIRCH_GROVE;
+                    case 1 -> SAKURA_GROVE;
+                    case 2 -> RAINBOW_EUCALYPTUS;
+                    case 3 -> REDWOOD_FOREST;
+                    default -> MIXED_DECIDUOUS;
+                };
+            } else {
+                choices = switch (forestRegionId) {
+                    case 0 -> WHITE_BIRCH_GROVE;
+                    case 1 -> SAKURA_GROVE;
+                    case 4 -> WILLOW_WETLAND;
+                    default -> distance < 1450.0 ? MIDDLE_TREES : OUTER_TREES;
+                };
+            }
+            
             int start = random.nextInt(choices.size());
             for (int choice = 0; choice < Math.min(3, choices.size()); choice++) {
                 String featureId = choices.get((start + choice) % choices.size());
@@ -304,8 +351,9 @@ public final class SanctuaryFinalDecorator {
     private static void placeFlowerField(WorldGenLevel level, SanctuaryLayout layout, int minX, int minZ,
                                          RandomSource random) {
         double centerStrength = layout.flowerFieldStrength(minX + 8, minZ + 8);
-        int attempts = centerStrength > 0.58 ? 46 : centerStrength > 0.24 ? 32
-            : centerStrength > 0.08 ? 18 : 6;
+        // v2: 密度翻倍
+        int attempts = centerStrength > 0.58 ? 92 : centerStrength > 0.24 ? 64
+            : centerStrength > 0.08 ? 36 : 12;
         for (int attempt = 0; attempt < attempts; attempt++) {
             int blockX = minX + random.nextInt(16);
             int blockZ = minZ + random.nextInt(16);
@@ -314,7 +362,8 @@ public final class SanctuaryFinalDecorator {
                 || layout.trailStrength(blockX, blockZ) > 0.12
                 || layout.riverStrength(blockX, blockZ) > 0.04) continue;
             double strength = layout.flowerFieldStrength(blockX, blockZ);
-            if (strength <= 0.02 || random.nextDouble() >= 0.10 + strength * 0.82) continue;
+            // v2: 通过率提高
+            if (strength <= 0.02 || random.nextDouble() >= 0.18 + strength * 0.82) continue;
             int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
             if (!isGentleSurface(level, blockX, surfaceY, blockZ, 3)) continue;
             BlockPos position = new BlockPos(blockX, surfaceY, blockZ);
@@ -327,12 +376,13 @@ public final class SanctuaryFinalDecorator {
     }
 
     private static void placeGroundDecoration(WorldGenLevel level, SanctuaryLayout layout, int minX, int minZ,
-                                              RandomSource random) {
+                                               RandomSource random) {
         double centerDistance = layout.distanceToCenter(minX + 8, minZ + 8);
-        int attempts = centerDistance < 560.0 ? 34 : centerDistance < 1450.0 ? 64 : 78;
+        // v2: 密度提升
+        int attempts = centerDistance < 560.0 ? 52 : centerDistance < 1450.0 ? 82 : 96;
         SanctuaryLayout.LandscapeZone centerZone = layout.landscapeZone(minX + 8, minZ + 8);
-        if (centerZone == SanctuaryLayout.LandscapeZone.FLOWER_MEADOW) attempts += 42;
-        else if (centerZone == SanctuaryLayout.LandscapeZone.GROVE) attempts += 12;
+        if (centerZone == SanctuaryLayout.LandscapeZone.FLOWER_MEADOW) attempts += 52;
+        else if (centerZone == SanctuaryLayout.LandscapeZone.GROVE) attempts += 16;
         else if (centerZone == SanctuaryLayout.LandscapeZone.ROCKY_SLOPE) attempts -= 24;
         for (int attempt = 0; attempt < attempts; attempt++) {
             int blockX = minX + random.nextInt(16);
@@ -353,6 +403,45 @@ public final class SanctuaryFinalDecorator {
             if (plant == null || plant instanceof DoublePlantBlock) continue;
             BlockState state = plant.defaultBlockState();
             if (state.canSurvive(level, position)) level.setBlock(position, state, 2);
+        }
+        // v2: 新增地被层
+        placeGroundCover(level, layout, minX, minZ, random);
+    }
+
+    // v2 新增：地被层装饰
+    private static void placeGroundCover(WorldGenLevel level, SanctuaryLayout layout, int minX, int minZ,
+                                         RandomSource random) {
+        double centerDistance = layout.distanceToCenter(minX + 8, minZ + 8);
+        int attempts = centerDistance < 700.0 ? 24 : centerDistance < 1450.0 ? 36 : 28;
+        for (int attempt = 0; attempt < attempts; attempt++) {
+            int blockX = minX + random.nextInt(16);
+            int blockZ = minZ + random.nextInt(16);
+            if (!layout.contains(blockX, blockZ)
+                || layout.fieldKind(blockX, blockZ) != SanctuaryLayout.FieldKind.NONE
+                || layout.trailStrength(blockX, blockZ) > 0.12) continue;
+            double riverStrength = layout.riverStrength(blockX, blockZ);
+            if (riverStrength > 0.0) continue;
+            int surfaceY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
+            BlockPos position = new BlockPos(blockX, surfaceY, blockZ);
+            if (!level.getBlockState(position).isAir()) continue;
+            double coverRoll = random.nextDouble();
+            BlockState cover;
+            if (coverRoll < 0.25) {
+                cover = Blocks.MOSS_CARPET.defaultBlockState();
+            } else if (coverRoll < 0.45) {
+                cover = Blocks.SHORT_GRASS.defaultBlockState();
+            } else if (coverRoll < 0.60) {
+                cover = Blocks.FERN.defaultBlockState();
+            } else if (coverRoll < 0.70) {
+                cover = Blocks.AZALEA.defaultBlockState();
+            } else if (coverRoll < 0.78) {
+                cover = Blocks.FLOWERING_AZALEA.defaultBlockState();
+            } else {
+                continue;
+            }
+            if (cover.canSurvive(level, position)) {
+                level.setBlock(position, cover, 2);
+            }
         }
     }
 

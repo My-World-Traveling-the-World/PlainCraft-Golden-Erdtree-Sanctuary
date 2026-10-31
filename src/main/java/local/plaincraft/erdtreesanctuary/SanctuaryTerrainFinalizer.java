@@ -182,6 +182,10 @@ public final class SanctuaryTerrainFinalizer {
                         );
                     } else {
                         carveRiver(chunk, blockX, blockZ, surfaceY, waterLevel, riverStrength, position);
+                        // v2: 检测瀑布
+                        if (isWaterfall(layout, blockX, blockZ, seaLevel)) {
+                            placeWaterfallDecor(chunk, blockX, blockZ, waterLevel, position);
+                        }
                     }
                     continue;
                 }
@@ -211,8 +215,60 @@ public final class SanctuaryTerrainFinalizer {
                     chunk.setBlockState(position.set(blockX, surfaceY + 1, blockZ),
                         Blocks.WHEAT.defaultBlockState().setValue(CropBlock.AGE, CropBlock.MAX_AGE), false);
                 }
+                // v2: 悬崖上开洞穴入口
+                if (layout.cliffStrength(blockX, blockZ) > 0.3 && surfaceDifference > 6) {
+                    placeCaveEntrance(chunk, blockX, blockZ, surfaceY, layout.seed(), position);
+                }
             }
         }
+    }
+
+    // v2 新增：检测瀑布位置
+    private static boolean isWaterfall(SanctuaryLayout layout, int blockX, int blockZ, int seaLevel) {
+        int here = layout.riverWaterLevel(blockX, blockZ, seaLevel);
+        int north = layout.riverWaterLevel(blockX, blockZ - 1, seaLevel);
+        int south = layout.riverWaterLevel(blockX, blockZ + 1, seaLevel);
+        int east = layout.riverWaterLevel(blockX + 1, blockZ, seaLevel);
+        int west = layout.riverWaterLevel(blockX - 1, blockZ, seaLevel);
+        int maxDrop = Math.max(Math.max(here - north, here - south), Math.max(here - east, here - west));
+        return maxDrop >= 2 && maxDrop <= 5;
+    }
+
+    // v2 新增：瀑布底部装饰
+    private static void placeWaterfallDecor(ChunkAccess chunk, int blockX, int blockZ, int waterLevel,
+                                            BlockPos.MutableBlockPos position) {
+        int floorY = waterLevel - SanctuaryLayout.RIVER_WATER_DEPTH_BLOCKS;
+        for (int offsetX = -1; offsetX <= 1; offsetX++) {
+            for (int offsetZ = -1; offsetZ <= 1; offsetZ++) {
+                int variant = Math.floorMod((blockX + offsetX) * 31 + (blockZ + offsetZ) * 17, 7);
+                BlockState decor = variant < 2 ? Blocks.MOSSY_COBBLESTONE.defaultBlockState()
+                    : variant < 4 ? Blocks.CALCITE.defaultBlockState()
+                    : Blocks.STONE.defaultBlockState();
+                chunk.setBlockState(position.set(blockX + offsetX, floorY, blockZ + offsetZ), decor, false);
+            }
+        }
+        chunk.setBlockState(position.set(blockX, floorY + 1, blockZ), Blocks.WATER.defaultBlockState(), false);
+    }
+
+    // v2 新增：洞穴入口
+    private static void placeCaveEntrance(ChunkAccess chunk, int blockX, int blockZ, int surfaceY,
+                                          long seed, BlockPos.MutableBlockPos position) {
+        long hash = mix(seed ^ (long)blockX * 0x632BE59BD9B4E019L
+            ^ (long)blockZ * 0x9E3779B97F4A7C15L);
+        if (Math.floorMod(hash, 120L) != 0L) return;
+        int depth = 4 + (int)(hash >>> 8) % 8;
+        for (int d = 0; d < depth; d++) {
+            for (int dy = 0; dy < 3; dy++) {
+                chunk.setBlockState(position.set(blockX, surfaceY + dy, blockZ + d),
+                    Blocks.AIR.defaultBlockState(), false);
+            }
+        }
+        chunk.setBlockState(position.set(blockX, surfaceY, blockZ - 1),
+            Blocks.MOSSY_COBBLESTONE.defaultBlockState(), false);
+        chunk.setBlockState(position.set(blockX, surfaceY + 1, blockZ - 1),
+            Blocks.FLOWERING_AZALEA.defaultBlockState(), false);
+        chunk.setBlockState(position.set(blockX, surfaceY, blockZ + depth),
+            Blocks.OCHRE_FROGLIGHT.defaultBlockState(), false);
     }
 
     private static void carveRiver(ChunkAccess chunk, int blockX, int blockZ, int surfaceY, int waterLevel,

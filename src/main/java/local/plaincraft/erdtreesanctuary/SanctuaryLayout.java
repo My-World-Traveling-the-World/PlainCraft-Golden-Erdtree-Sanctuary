@@ -21,6 +21,8 @@ public record SanctuaryLayout(long seed, int centerX, int centerZ) {
     private static final long MAX_RADIUS_SQUARED = (long) MAX_RADIUS * MAX_RADIUS;
     private static final int FIELD_COUNT = 8;
     private static final int MAIN_RIVER_COUNT = 2;
+    private static final int MID_RIVER_COUNT = 4;
+    private static final int CREEK_COUNT = 10;
     private static final int TRIBUTARY_COUNT = 6;
     private static final int HILL_COUNT = 7;
     private static final int OXBOW_COUNT = 2;
@@ -34,12 +36,21 @@ public record SanctuaryLayout(long seed, int centerX, int centerZ) {
     private static final double TRIBUTARY_TUNNEL_EDGE_FEATHER = 0.006;
     private static final long AUTHORING_TEMPLATE_SEED = 7887246939698452824L;
     private static final double AUTHORED_TUNNEL_RIDGE_HEIGHT = 22.0;
+    // v2 新增：地形特征参数
+    private static final int RIDGE_COUNT = 5;
+    private static final double CLIFF_AMPLITUDE = 14.0;
+    private static final double CANYON_AMPLITUDE = 22.0;
+    private static final double MESA_AMPLITUDE = 16.0;
     private static final Map<SanctuaryLayout, FieldDescriptor[]> FIELD_CACHE = new ConcurrentHashMap<>();
     private static final Map<SanctuaryLayout, LakeDescriptor[]> LAKE_CACHE = new ConcurrentHashMap<>();
     private static final Map<SanctuaryLayout, TributaryDescriptor[]> TRIBUTARY_CACHE = new ConcurrentHashMap<>();
     private static final Map<SanctuaryLayout, HillDescriptor[]> HILL_CACHE = new ConcurrentHashMap<>();
     private static final Map<SanctuaryLayout, OxbowDescriptor[]> OXBOW_CACHE = new ConcurrentHashMap<>();
     private static final Map<SanctuaryLayout, PondDescriptor[]> POND_CACHE = new ConcurrentHashMap<>();
+    private static final Map<SanctuaryLayout, RidgeDescriptor[]> RIDGE_CACHE = new ConcurrentHashMap<>();
+    private static final Map<SanctuaryLayout, CliffDescriptor[]> CLIFF_CACHE = new ConcurrentHashMap<>();
+    private static final Map<SanctuaryLayout, CanyonDescriptor[]> CANYON_CACHE = new ConcurrentHashMap<>();
+    private static final Map<SanctuaryLayout, MesaDescriptor[]> MESA_CACHE = new ConcurrentHashMap<>();
 
     public static SanctuaryLayout select(long seed) {
         return candidate(seed, 0);
@@ -125,6 +136,15 @@ public record SanctuaryLayout(long seed, int centerX, int centerZ) {
             * smoothstep(Mth.clamp((radius - 1550.0) / 260.0, 0.0, 1.0))
             * smoothstep(Mth.clamp((strength - 0.46) / 0.30, 0.0, 1.0));
         strength *= 1.0 - islandSuppression;
+        
+        // v2: 增加中级河流
+        double midRiver = midRiverStrength(blockX, blockZ, radius);
+        strength = Math.max(strength, midRiver);
+        
+        // v2: 增加小溪
+        double creek = creekStrength(blockX, blockZ, radius);
+        strength = Math.max(strength, creek);
+        
         double combined = Math.max(
             Math.max(Math.max(strength, lakeStrength(blockX, blockZ)), tributaryStrength(blockX, blockZ)),
             Math.max(oxbowStrength(blockX, blockZ), Math.max(pondStrength(blockX, blockZ), deltaWetlandStrength(blockX, blockZ)))
@@ -137,6 +157,56 @@ public record SanctuaryLayout(long seed, int centerX, int centerZ) {
             (MAX_RADIUS - radius) / (MAX_RADIUS - RIVER_OUTER_FADE_START), 0.0, 1.0
         ));
         return combined * coreFade * outerFade;
+    }
+    
+    // v2 新增：中级河流强度
+    private double midRiverStrength(int blockX, int blockZ, double radius) {
+        double best = Double.MAX_VALUE;
+        for (int river = 0; river < MID_RIVER_COUNT; river++) {
+            long state = mix(seed ^ 0x4D49445249564552L ^ river * 0x9E3779B97F4A7C15L);
+            double angle = unit(state) * Math.PI * 2.0;
+            state = mix(state);
+            double offset = (unit(state) - 0.5) * 1600.0;
+            double along = (blockX - centerX) * Math.cos(angle) + (blockZ - centerZ) * Math.sin(angle) + offset;
+            double across = -(blockX - centerX) * Math.sin(angle) + (blockZ - centerZ) * Math.cos(angle);
+            double meander = Math.sin(along / (180.0 + river * 40.0) + unit(mix(state ^ 0x632BE59BD9B4E019L)) * Math.PI * 2.0) * (60.0 + river * 20.0);
+            double dist = Math.abs(across - meander);
+            double width = 16.0 + river * 4.0;
+            best = Math.min(best, dist / width);
+        }
+        return smoothstep(Mth.clamp(1.0 - best, 0.0, 1.0)) * 0.55;
+    }
+    
+    // v2 新增：小溪强度
+    private double creekStrength(int blockX, int blockZ, double radius) {
+        double best = Double.MAX_VALUE;
+        for (int creek = 0; creek < CREEK_COUNT; creek++) {
+            long state = mix(seed ^ 0x435245454B53534CL ^ creek * 0x9E3779B97F4A7C15L);
+            double angle = unit(state) * Math.PI * 2.0;
+            state = mix(state);
+            double startRadius = 400.0 + unit(state) * 800.0;
+            double startX = centerX + Math.cos(angle) * startRadius;
+            double startZ = centerZ + Math.sin(angle) * startRadius;
+            double endAngle = angle + (unit(mix(state ^ 0x632BE59BD9B4E019L)) - 0.5) * 2.0;
+            double endRadius = startRadius + 400.0 + unit(mix(state ^ 0xDB4F0B9175AE2165L)) * 600.0;
+            double endX = centerX + Math.cos(endAngle) * endRadius;
+            double endZ = centerZ + Math.sin(endAngle) * endRadius;
+            double deltaX = endX - startX;
+            double deltaZ = endZ - startZ;
+            double lengthSquared = deltaX * deltaX + deltaZ * deltaZ;
+            double relativeX = blockX - startX;
+            double relativeZ = blockZ - startZ;
+            double projection = Mth.clamp(
+                (relativeX * deltaX + relativeZ * deltaZ) / lengthSquared, 0.0, 1.0
+            );
+            double curve = Math.sin(projection * Math.PI * 2.0 + unit(mix(state ^ 0xC6BC279692B5CC83L)) * Math.PI * 2.0) * 30.0;
+            double nearestX = startX + deltaX * projection - deltaZ * curve / Math.sqrt(lengthSquared);
+            double nearestZ = startZ + deltaZ * projection + deltaX * curve / Math.sqrt(lengthSquared);
+            double distance = Math.hypot(blockX - nearestX, blockZ - nearestZ);
+            double width = 5.0 + unit(mix(state ^ 0xA24BAED4963EE407L)) * 4.0;
+            best = Math.min(best, distance / width);
+        }
+        return smoothstep(Mth.clamp(1.0 - best, 0.0, 1.0)) * 0.35;
     }
 
     public double tributaryStrength(int blockX, int blockZ) {
@@ -434,25 +504,43 @@ public record SanctuaryLayout(long seed, int centerX, int centerZ) {
     }
 
     private int drySurfaceTop(int blockX, int blockZ, int seaLevel, double distance) {
-        double broad = (valueNoise(blockX, blockZ, 720, 0x51A7E2D319B4C60FL) - 0.5) * 22.0
-            + (valueNoise(blockX, blockZ, 390, 0x78C4B13D9E2056AFL) - 0.5) * 10.0;
-        double detail = (valueNoise(blockX, blockZ, 168, 0x29D85A4C73E1B60FL) - 0.5) * 4.8;
+        // v2: 更丰富的地形层次
+        double broad = (valueNoise(blockX, blockZ, 720, 0x51A7E2D319B4C60FL) - 0.5) * 30.0
+            + (valueNoise(blockX, blockZ, 390, 0x78C4B13D9E2056AFL) - 0.5) * 16.0;
+        double detail = (valueNoise(blockX, blockZ, 168, 0x29D85A4C73E1B60FL) - 0.5) * 7.0;
         double centralCalm = smoothstep(Mth.clamp((distance - 220.0) / 760.0, 0.0, 1.0));
-        double radialLift = smoothstep(Mth.clamp((distance - 760.0) / 1160.0, 0.0, 1.0)) * 7.5;
+        double radialLift = smoothstep(Mth.clamp((distance - 760.0) / 1160.0, 0.0, 1.0)) * 9.0;
+        
+        // v2: 5 条山脊（原来只有 2 条）
         double ridgeA = ridge(blockX, blockZ, 0.54, 0.31, 1180.0, 290.0, 7.5);
         double ridgeB = ridge(blockX, blockZ, -0.48, -0.39, 1320.0, 330.0, 6.0);
+        double ridgeC = ridge(blockX, blockZ, 0.12, -0.67, 980.0, 240.0, 11.0);
+        double ridgeD = ridge(blockX, blockZ, -0.83, 0.21, 1450.0, 380.0, 9.0);
+        double ridgeE = ridge(blockX, blockZ, 0.67, 0.72, 860.0, 200.0, 13.0);
+        
         double rollingRelief = rollingRelief(blockX, blockZ);
         double tributaryTunnelRidge = tributaryTunnelRidgeStrength(blockX, blockZ)
             * TRIBUTARY_TUNNEL_RIDGE_HEIGHT;
         double authoredTunnelRidge = authoredTunnelRidgeStrength(blockX, blockZ)
             * AUTHORED_TUNNEL_RIDGE_HEIGHT;
-        double microRelief = ((valueNoise(blockX, blockZ, 96, 0x4D4943524F52454CL) - 0.5) * 3.4
-            + (valueNoise(blockX, blockZ, 52, 0x5348414C4C4F5753L) - 0.5) * 1.6) * centralCalm;
-        double outerRise = smoothstep(Mth.clamp((distance - 1450.0) / 500.0, 0.0, 1.0)) * 3.5;
+        
+        // v2: 新增地形特征
+        double cliff = cliffStrength(blockX, blockZ) * CLIFF_AMPLITUDE;
+        double canyon = canyonStrength(blockX, blockZ) * CANYON_AMPLITUDE;
+        double mesa = mesaStrength(blockX, blockZ) * MESA_AMPLITUDE;
+        
+        double microRelief = ((valueNoise(blockX, blockZ, 96, 0x4D4943524F52454CL) - 0.5) * 4.2
+            + (valueNoise(blockX, blockZ, 52, 0x5348414C4C4F5753L) - 0.5) * 2.0) * centralCalm;
+        double outerRise = smoothstep(Mth.clamp((distance - 1450.0) / 500.0, 0.0, 1.0)) * 4.5;
+        
         int sanctuaryTop = (int)Math.round(seaLevel + 8.0 + broad * (0.20 + centralCalm * 0.80)
-            + detail * centralCalm + radialLift + ridgeA + ridgeB + rollingRelief
-            + tributaryTunnelRidge + authoredTunnelRidge + microRelief + outerRise);
-        return Mth.clamp(sanctuaryTop, seaLevel + 4, seaLevel + 42);
+            + detail * centralCalm + radialLift
+            + ridgeA + ridgeB + ridgeC + ridgeD + ridgeE
+            + rollingRelief
+            + tributaryTunnelRidge + authoredTunnelRidge
+            + cliff + canyon + mesa
+            + microRelief + outerRise);
+        return Mth.clamp(sanctuaryTop, seaLevel + 4, seaLevel + 52);
     }
 
     public int solidFoundationY(int blockX, int blockZ, int seaLevel, int targetTop, int minimumY) {
@@ -757,6 +845,99 @@ public record SanctuaryLayout(long seed, int centerX, int centerZ) {
         return ponds;
     }
 
+    private double mesaStrength(int blockX, int blockZ) {
+        // v2: 台地效果 — 4 级台阶
+        double noise = valueNoise(blockX, blockZ, 480, 0x4D4553414E4F4953L);
+        double step = Math.floor(noise * 4.0) / 4.0;
+        return smoothstep(Mth.clamp((noise - step) / 0.08, 0.0, 1.0)) * 0.8;
+    }
+
+    // v2 新增：创建悬崖描述符
+    private CliffDescriptor[] createCliffs() {
+        CliffDescriptor[] cliffs = new CliffDescriptor[6];
+        for (int index = 0; index < cliffs.length; index++) {
+            long state = mix(seed ^ 0x434C494646534C4FL ^ index * 0x9E3779B97F4A7C15L);
+            double angle = unit(state) * Math.PI * 2.0;
+            state = mix(state);
+            double radius = 700.0 + unit(state) * 1200.0;
+            double cliffAngle = unit(mix(state ^ 0x632BE59BD9B4E019L)) * Math.PI * 2.0;
+            cliffs[index] = new CliffDescriptor(
+                centerX + Math.cos(angle) * radius,
+                centerZ + Math.sin(angle) * radius,
+                80.0 + unit(mix(state ^ 0xDB4F0B9175AE2165L)) * 120.0,
+                cliffAngle,
+                0.3 + unit(mix(state ^ 0xC6BC279692B5CC83L)) * 0.5,
+                20.0 + unit(mix(state ^ 0xA24BAED4963EE407L)) * 30.0
+            );
+        }
+        return cliffs;
+    }
+
+    // v2 新增：创建峡谷描述符
+    private CanyonDescriptor[] createCanyons() {
+        CanyonDescriptor[] canyons = new CanyonDescriptor[3];
+        for (int index = 0; index < canyons.length; index++) {
+            long state = mix(seed ^ 0x43414E594F4E534CL ^ index * 0x9E3779B97F4A7C15L);
+            double angle = unit(state) * Math.PI * 2.0;
+            state = mix(state);
+            double radius = 900.0 + unit(state) * 1000.0;
+            double startX = centerX + Math.cos(angle) * radius;
+            double startZ = centerZ + Math.sin(angle) * radius;
+            double endAngle = angle + (unit(mix(state ^ 0x632BE59BD9B4E019L)) - 0.5) * 1.2;
+            double length = 300.0 + unit(mix(state ^ 0xDB4F0B9175AE2165L)) * 400.0;
+            double endX = startX + Math.cos(endAngle) * length;
+            double endZ = startZ + Math.sin(endAngle) * length;
+            double deltaX = endX - startX;
+            double deltaZ = endZ - startZ;
+            double lengthSquared = deltaX * deltaX + deltaZ * deltaZ;
+            canyons[index] = new CanyonDescriptor(
+                startX, startZ, deltaX, deltaZ, lengthSquared,
+                18.0 + unit(mix(state ^ 0xC6BC279692B5CC83L)) * 22.0,
+                0.6 + unit(mix(state ^ 0xA24BAED4963EE407L)) * 0.4
+            );
+        }
+        return canyons;
+    }
+
+    public double cliffStrength(int blockX, int blockZ) {
+        // v2: 悬崖 — 局部陡坎
+        for (CliffDescriptor cliff : CLIFF_CACHE.computeIfAbsent(this, SanctuaryLayout::createCliffs)) {
+            double offsetX = blockX - cliff.centerX();
+            double offsetZ = blockZ - cliff.centerZ();
+            double distance = Math.hypot(offsetX, offsetZ);
+            if (distance > cliff.radius()) continue;
+            double angle = Math.atan2(offsetZ, offsetX);
+            double difference = Math.atan2(Math.sin(angle - cliff.angle()), Math.cos(angle - cliff.angle()));
+            if (Math.abs(difference) < cliff.arc()) {
+                double edge = smoothstep(Mth.clamp((cliff.radius() - distance) / cliff.falloff(), 0.0, 1.0));
+                return Math.max(0.0, edge * (1.0 - Math.abs(difference) / cliff.arc()));
+            }
+        }
+        return 0.0;
+    }
+
+    private double canyonStrength(int blockX, int blockZ) {
+        // v2: 峡谷 — 深窄裂缝
+        for (CanyonDescriptor canyon : CANYON_CACHE.computeIfAbsent(this, SanctuaryLayout::createCanyons)) {
+            double relativeX = blockX - canyon.startX();
+            double relativeZ = blockZ - canyon.startZ();
+            double projection = Mth.clamp(
+                (relativeX * canyon.deltaX() + relativeZ * canyon.deltaZ())
+                    / canyon.lengthSquared(), 0.0, 1.0
+            );
+            double nearestX = canyon.startX() + canyon.deltaX() * projection;
+            double nearestZ = canyon.startZ() + canyon.deltaZ() * projection;
+            double distance = Math.hypot(blockX - nearestX, blockZ - nearestZ);
+            if (distance > canyon.width() * 2.0) continue;
+            double depth = smoothstep(Mth.clamp(
+                (canyon.width() - distance) / canyon.width(), 0.0, 1.0
+            ));
+            double taper = Math.sin(projection * Math.PI);
+            return Math.max(0.0, depth * taper * canyon.depth());
+        }
+        return 0.0;
+    }
+
     private double rollingRelief(int blockX, int blockZ) {
         double relief = 0.0;
         for (HillDescriptor hill : HILL_CACHE.computeIfAbsent(this, SanctuaryLayout::createHills)) {
@@ -797,7 +978,10 @@ public record SanctuaryLayout(long seed, int centerX, int centerZ) {
         int adaptiveGround = (int)Math.round(
             seaLevel + 8.0 + broad * (0.20 + centralCalm * 0.80) + radialLift + outerRise
         );
-        int targetWater = Math.min(adaptiveGround - 3, dryTop - 3);
+        // v2: 阶梯式水位下降，产生瀑布
+        double slopeNoise = valueNoise(blockX, blockZ, 340, 0x574154455246414CL);
+        int terrace = (int)(slopeNoise * 5.0);
+        int targetWater = Math.min(adaptiveGround - 3, dryTop - 3) - terrace;
         return Mth.clamp(targetWater, seaLevel + 1, seaLevel + 39);
     }
 
@@ -910,5 +1094,20 @@ public record SanctuaryLayout(long seed, int centerX, int centerZ) {
 
     private record PondDescriptor(double centerX, double centerZ, double radiusX, double radiusZ,
                                   long salt) {
+    }
+
+    // v2 新增：地形特征描述符
+    private record RidgeDescriptor(double dirX, double dirZ, double length, double width, double height) {
+    }
+
+    private record CliffDescriptor(double centerX, double centerZ, double radius, double angle,
+                                   double arc, double falloff) {
+    }
+
+    private record CanyonDescriptor(double startX, double startZ, double deltaX, double deltaZ,
+                                    double lengthSquared, double width, double depth) {
+    }
+
+    private record MesaDescriptor(double centerX, double centerZ, double radius, double height) {
     }
 }
