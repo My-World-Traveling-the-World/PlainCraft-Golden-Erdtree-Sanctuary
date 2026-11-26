@@ -12,7 +12,8 @@
   },
   "mixins": [
     "plaincraft_erdtree_sanctuary.mixins.json",
-    "plaincraft_erdtree_sanctuary.client.mixins.json"
+    "plaincraft_erdtree_sanctuary.client.mixins.json",
+    "plaincraft_erdtree_sanctuary.peace.mixins.json"
   ],
   "depends": {
     "fabricloader": ">=0.16.0",
@@ -23,6 +24,9 @@
     "biomesoplenty": ">=21.1.0.0",
     "giant_natural_additions": ">=1.0.0",
     "plaincraft_erdtree_sapling": ">=1.5.0"
+  },
+  "breaks": {
+    "plaincraft_erdtree_peaceful_zone": "*"
   },
   "suggests": {
     "tanshugetrees": "*"

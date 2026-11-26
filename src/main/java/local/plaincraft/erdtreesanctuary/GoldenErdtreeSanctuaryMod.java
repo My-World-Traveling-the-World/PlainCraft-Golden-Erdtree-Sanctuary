@@ -2,6 +2,7 @@ package local.plaincraft.erdtreesanctuary;
 
 import com.mojang.brigadier.Command;
 import local.plaincraft.erdtreesapling.ErdtreeGenerationManager;
+import local.plaincraft.erdtreesanctuary.peace.SanctuaryPeacefulZone;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -123,6 +124,8 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                 SanctuaryBiomeWriter.apply(chunk, level.getChunkSource().randomState().sampler());
             }
         });
+        // 和平区的世界加载监听需要在圣域布局初始化之后执行。
+        SanctuaryPeacefulZone.register();
         ServerTickEvents.END_WORLD_TICK.register(this::tickWorld);
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
             Commands.literal("erdtree").then(Commands.literal("sanctuary")
