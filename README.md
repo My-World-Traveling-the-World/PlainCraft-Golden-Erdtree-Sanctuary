@@ -1,12 +1,22 @@
-# 🌳 黄金树圣域（PlainCraft Golden Erdtree Sanctuary）
+<div align="center">
 
-[![Version](https://img.shields.io/badge/version-0.7.18-gold.svg)](gradle.properties)
-[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-green.svg)](https://www.minecraft.net/)
-[![Fabric Loader](https://img.shields.io/badge/Fabric%20Loader-%3E%3D0.16.0-blue.svg)](https://fabricmc.net/)
-[![Java](https://img.shields.io/badge/Java-21-red.svg)](https://adoptium.net/)
-[![Repo Visibility](https://img.shields.io/badge/Repo-Private-lightgrey.svg)](docs/README.md)
+# 🌳 云游四海 · 黄金树圣域
 
-> **为「云游四海」整合包打造的黄金树圣域核心模组**：在玩家进入新世界前完成 `.mca` 地形快照与中心相对 **Voxy LOD** 远景数据库的二进制快速重定位注入，同时提供程序化圣域地形/水系退路、四档圣域生物群系、可配置和平区、独立粒子画质设置以及与 `plaincraft_erdtree_sapling` / Voxy / Chunky 的协同集成。
+### PlainCraft Golden Erdtree Sanctuary
+
+为「云游四海」整合包打造的黄金树圣域核心模组：支持 `.mca` 地形快照与 Voxy LOD 快速重定位注入、四档群系、可配置和平区与懒加载巨树退路。
+
+[![Version](https://img.shields.io/badge/Version-0.7.18-gold?style=flat-square)](gradle.properties)
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62b47a?style=flat-square)](https://www.minecraft.net/)
+[![Fabric Loader](https://img.shields.io/badge/Fabric%20Loader-%3E%3D0.16.0-dbd0b4?style=flat-square)](https://fabricmc.net/)
+[![Java](https://img.shields.io/badge/Java-21-orange?style=flat-square)](https://adoptium.net/)
+[![License](https://img.shields.io/badge/License-%E6%9C%AA%E5%A3%B0%E6%98%8E-lightgrey?style=flat-square)](docs/maintenance/known-issues.md)
+[![GitHub Stars](https://img.shields.io/github/stars/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary?style=flat-square)](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary/stargazers)
+[![GitHub Issues](https://img.shields.io/github/issues/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary?style=flat-square)](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary/issues)
+
+[文档中心](docs/README.md) · [玩法机制](docs/guide/gameplay.md) · [配置说明](docs/guide/configuration.md) · [已知问题](docs/maintenance/known-issues.md) · [云游四海主页](https://github.com/My-World-Traveling-the-World)
+
+</div>
 
 ---
 
@@ -78,3 +88,12 @@ flowchart TD
 - [已知问题与构建注意事项](docs/maintenance/known-issues.md)
 - [历史快照安装说明（0.7.12.2）](快照安装说明.md) · [历史更新说明（0.7.12.2）](更新说明-0.7.12.2.md)
 - [贡献指南](CONTRIBUTING.md)
+---
+
+## 🧩 云游四海生态
+
+本项目属于 **[云游四海（PlainCraft）](https://github.com/My-World-Traveling-the-World)** Minecraft 1.21.1 Fabric 开源模组生态：
+
+- 🌏 **[云游四海组织主页](https://github.com/My-World-Traveling-the-World)** — 全生态 44 个公开模组/组件索引与世界生成架构总览
+- 🔌 **[PlainCraft-Worldgen-API](https://github.com/My-World-Traveling-the-World/PlainCraft-Worldgen-API)** — 公共世界生成与负载协同前置契约（`roadweaver_api`）
+- 🌊 **[Streams-Reflowing](https://github.com/My-World-Traveling-the-World/Streams-Reflowing)** → 🏯 **[PlainCraft-Great-Wall](https://github.com/My-World-Traveling-the-World/PlainCraft-Great-Wall)** → 🛤️ **[Roadweaver-Remastered](https://github.com/My-World-Traveling-the-World/Roadweaver-Remastered)** — 主世界严格串行生成核心三部曲
