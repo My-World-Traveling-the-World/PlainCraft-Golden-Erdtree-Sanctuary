@@ -1,0 +1,80 @@
+# 🌳 黄金树圣域（PlainCraft Golden Erdtree Sanctuary）
+
+[![Version](https://img.shields.io/badge/version-0.7.18-gold.svg)](gradle.properties)
+[![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-green.svg)](https://www.minecraft.net/)
+[![Fabric Loader](https://img.shields.io/badge/Fabric%20Loader-%3E%3D0.16.0-blue.svg)](https://fabricmc.net/)
+[![Java](https://img.shields.io/badge/Java-21-red.svg)](https://adoptium.net/)
+[![Repo Visibility](https://img.shields.io/badge/Repo-Private-lightgrey.svg)](docs/README.md)
+
+> **为「云游四海」整合包打造的黄金树圣域核心模组**：在玩家进入新世界前完成 `.mca` 地形快照与中心相对 **Voxy LOD** 远景数据库的二进制快速重定位注入，同时提供程序化圣域地形/水系退路、四档圣域生物群系、可配置和平区、独立粒子画质设置以及与 `plaincraft_erdtree_sapling` / Voxy / Chunky 的协同集成。
+
+---
+
+## ✨ 核心特性
+
+- **新世界快照快速重定位（`ErdtreeSnapshotInstaller` / `McaRegionRelocator`）**
+  - 从 `config/plaincraft_erdtree_snapshot/active/` 读取 `erdtree_snapshot_v1` 快照，支持 1–6 线程并发二进制 `.mca` 区块坐标重定位、WAL 事务保护与标记文件记录。
+  - 仅在尚未注入且目标 Region 未生成的新世界执行，拒绝覆盖已存在的 `.mca` 区域文件。
+  - 选点在距离世界原点 `10,000–23,000` 格、按 `512` 格（Region）对齐的 64 个候选中心中，依据 `manifest.json` 的 32 点边界高度指纹匹配地形高度差最小的中心（无边界指纹时回退低起伏地形选点 / 气候评分）。
+- **Voxy LOD 远景直接注入与回退（`VoxyLodSnapshotInstaller` / `SnapshotVoxyImporter`）**
+  - 将 `erdtree_voxy_snapshot_v1`（LOD 0–4 级 `id_mappings.bin` 与 `sections.bin`）按目标中心重算 Section Key 后，直接通过临时暂存库原子写入 Voxy RocksDB，跳过耗时较长的 `WorldImporter`。
+  - 支持联机客户端通过 `SanctuarySnapshotPayload` 网络包触发本地 Voxy 导入，并经反射桥接 `dev.xantha.vss.client.cruise.LodHoldGate` 暂停 VSS 流式加载避免并发冲突。
+  - 若 Voxy LOD 快照缺失或被标志文件禁用，自动准备硬链接目录回退至加载界面 `WorldImporter`，并通过系统属性 `plaincraft.erdtree.voxyImport.state` 向 Chunky 同步导入状态。
+- **程序化圣域布局、外部水系与懒加载树苗退路**
+  - `SanctuaryLayout` 定义核心空地半径 `480`、主体半径 `2000`、过渡环外沿半径 `2600`（`MAX_RADIUS = 2600`），涵盖主河、支流、小溪、湖泊、麦田、花田、山丘、悬崖、峡谷、台地、穿山河道隧道与外部水系连接（`SanctuaryExternalHydrology`，搜索半径 `4200`）。
+  - 4 个专属群系（`erdtree_sanctuary`、`erdtree_sanctuary_core`、`erdtree_sanctuary_outer`、`erdtree_sanctuary_transition`）配合主世界 `BiomeSource` 白名单隔离，防止污染下界与末地。
+  - 当未安装 `.mca` 快照时，自动回退调用 `plaincraft_erdtree_sapling` 的 `ErdtreeGenerationManager.activateLazy(...)` 按区块加载进度流式生成黄金树。
+- **集成和平区（`SanctuaryPeacefulZone`）**
+  - 默认开启，在主世界 `2600` 格圣域半径（含过渡带）内清除敌对生物群系生成表，并在实体加入世界、区块生成与 Tick 边界巡检时拦截或移除敌对生物（在 `fabric.mod.json` 中声明 `breaks: plaincraft_erdtree_peaceful_zone`）。
+- **圣域粒子与环境音效**
+  - 内置 4 种专属粒子（`gold_leaf`、`white_gold_mote`、`gold_spark`、`gold_wisp`）及环境音效，支持按玩家独立调整 5 档画质。
+
+---
+
+## 🧭 新世界初始化流程
+
+```mermaid
+flowchart TD
+    A["主世界 ServerWorldEvents.LOAD"] --> B["标记主世界 BiomeSource 白名单"]
+    B --> C{"是否为未初始化新世界?"}
+    C -->|"否"| D["读取 SanctuarySavedData 恢复布局与外部水系"]
+    C -->|"是"| E["64 候选点边界指纹 / 低起伏选点 (512 对齐)"]
+    E --> F{"active/manifest.json 是否存在?"}
+    F -->|"存在"| G["McaRegionRelocator 多线程重定位 .mca"]
+    G --> H{"Voxy LOD 快照可用且未禁用?"}
+    H -->|"是"| I["VoxyLodSnapshotInstaller 直接写入 RocksDB"]
+    H -->|"否"| J["生成 hard-link 回退至加载界面 WorldImporter"]
+    F -->|"不存在"| K["启动 plaincraft_erdtree_sapling 懒加载生成"]
+    D --> L["注册 SanctuaryPeacefulZone 与服务端 Tick"]
+    I --> L
+    J --> L
+    K --> L
+```
+
+---
+
+## 🔗 依赖与兼容
+
+| 模组 | 关系 | 版本要求 |
+|---|---|---|
+| Minecraft | 必需 | `1.21.1` |
+| Fabric Loader | 必需 | `>=0.16.0`（构建使用 `0.19.3`） |
+| Fabric API | 必需 | `*`（构建使用 `0.116.12+1.21.1`） |
+| Java | 必需 | `>=21` |
+| TerraBlender (`terrablender`) | 必需 | `>=4.1.0.0` |
+| Biomes O' Plenty (`biomesoplenty`) | 必需 | `>=21.1.0.0` |
+| Giant Natural Additions (`giant_natural_additions`) | 必需 | `>=1.0.0` |
+| PlainCraft Golden Erdtree Sapling (`plaincraft_erdtree_sapling`) | 必需 | `>=1.5.0` |
+| Tan's Huge Trees (`tanshugetrees`) | 推荐 | `*` |
+| 旧版独立和平区 (`plaincraft_erdtree_peaceful_zone`) | 冲突 | `*`（已集成至本模组） |
+
+---
+
+## 📚 文档导航
+
+- [文档中心](docs/README.md)
+- [配置与快照目录说明](docs/guide/configuration.md)
+- [玩法、命令与快捷键](docs/guide/gameplay.md)
+- [已知问题与构建注意事项](docs/maintenance/known-issues.md)
+- [历史快照安装说明（0.7.12.2）](快照安装说明.md) · [历史更新说明（0.7.12.2）](更新说明-0.7.12.2.md)
+- [贡献指南](CONTRIBUTING.md)
