@@ -21,7 +21,7 @@ peacefulZoneEnabled=true
 
 ```text
 <游戏目录>/config/plaincraft_erdtree_snapshot/
-├── disable_voxy_snapshot_injection.flag   # 可选：存在此文件时禁用 Voxy LOD 直接注入，回退至 WorldImporter
+├── disable_voxy_snapshot_injection.flag   # 可选：存在时暂停 LOD 直写、MCA 批量导入和联机远景同步
 └── active/
     ├── manifest.json                      # erdtree_snapshot_v1 清单（含 32 点边界高度与区域清单）
     ├── region/
@@ -38,15 +38,15 @@ peacefulZoneEnabled=true
 - 要求快照格式为 `erdtree_snapshot_v1`、`minecraft = "1.21.1"`、`core_radius = 2000`、`transition_outer_radius = 2600`、模板中心与目标中心均满足 `512` 格对齐，且世界建造高度范围（`min_y` / `max_y`）与 `manifest.json` 一致。
 - 快照需满足 `structures = "stripped"` 且 `scheduled_ticks = "cleared"`。
 
-### 禁用 Voxy LOD 直接注入
+### 暂停 Voxy 远景导入
 
-若需强制让 Voxy 重新从 `.mca` 导入或排查 LOD 问题，可在以下路径创建空文件：
+需暂停远景导入并保留 MCA 地形时，在下列位置创建空文件。
 
 ```text
 config/plaincraft_erdtree_snapshot/disable_voxy_snapshot_injection.flag
 ```
 
-禁用后，`VoxyLodSnapshotInstaller` 会返回 `DISABLED`，`.mca` 注入仍然正常执行，并自动为加载界面准备 `WorldImporter` 所需的硬链接目录。
+标记存在时，`VoxyLodSnapshotInstaller` 返回 `DISABLED`，`.mca` 地形照常加载。旧世界里的 `.pending` 任务会跳过，联机端也暂停远景快照同步。重新提取并核对快照后，移除该标记即可恢复导入。
 
 ---
 

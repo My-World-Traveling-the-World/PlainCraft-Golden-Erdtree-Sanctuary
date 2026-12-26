@@ -29,7 +29,8 @@
 - **Voxy LOD 远景直接注入与回退（`VoxyLodSnapshotInstaller` / `SnapshotVoxyImporter`）**
   - 将 `erdtree_voxy_snapshot_v1`（LOD 0–4 级 `id_mappings.bin` 与 `sections.bin`）按目标中心重算 Section Key 后，直接通过临时暂存库原子写入 Voxy RocksDB，跳过耗时较长的 `WorldImporter`。
   - 支持联机客户端通过 `SanctuarySnapshotPayload` 网络包触发本地 Voxy 导入，并经反射桥接 `dev.xantha.vss.client.cruise.LodHoldGate` 暂停 VSS 流式加载避免并发冲突。
-  - 若 Voxy LOD 快照缺失或被标志文件禁用，自动准备硬链接目录回退至加载界面 `WorldImporter`，并通过系统属性 `plaincraft.erdtree.voxyImport.state` 向 Chunky 同步导入状态。
+  - `config/plaincraft_erdtree_snapshot/disable_voxy_snapshot_injection.flag` 存在时状态为 `disabled`，暂停预制 LOD 直写、从 MCA 批量导入和联机远景同步。地形照常加载。移除标记后，预制快照缺失时允许回退到 `WorldImporter`。
+  - 单机回退导入与圣名城共用一个导入时段，排队后再次核对世界。导入未启动时仅清理已创建的服务，启动后由导入器配对释放世界引用。
 - **程序化圣域布局、外部水系与懒加载树苗退路**
   - `SanctuaryLayout` 定义核心空地半径 `480`、主体半径 `2000`、过渡环外沿半径 `2600`（`MAX_RADIUS = 2600`），涵盖主河、支流、小溪、湖泊、麦田、花田、山丘、悬崖、峡谷、台地、穿山河道隧道与外部水系连接（`SanctuaryExternalHydrology`，搜索半径 `4200`）。
   - 4 个专属群系（`erdtree_sanctuary`、`erdtree_sanctuary_core`、`erdtree_sanctuary_outer`、`erdtree_sanctuary_transition`）配合主世界 `BiomeSource` 白名单隔离，防止污染下界与末地。
@@ -51,9 +52,12 @@ flowchart TD
     C -->|"是"| E["64 候选点边界指纹 / 低起伏选点 (512 对齐)"]
     E --> F{"active/manifest.json 是否存在?"}
     F -->|"存在"| G["McaRegionRelocator 多线程重定位 .mca"]
-    G --> H{"Voxy LOD 快照可用且未禁用?"}
+    G --> M{"已暂停 Voxy 快照导入?"}
+    M -->|"是"| L
+    M -->|"否"| H{"可直接写入 Voxy LOD 快照?"}
     H -->|"是"| I["VoxyLodSnapshotInstaller 直接写入 RocksDB"]
-    H -->|"否"| J["生成 hard-link 回退至加载界面 WorldImporter"]
+    H -->|"已安装 Voxy，直写不可用"| J["通过硬链接交给 WorldImporter"]
+    H -->|"缺少 Voxy"| L
     F -->|"不存在"| K["启动 plaincraft_erdtree_sapling 懒加载生成"]
     D --> L["注册 SanctuaryPeacefulZone 与服务端 Tick"]
     I --> L
