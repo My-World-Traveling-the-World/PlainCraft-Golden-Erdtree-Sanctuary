@@ -135,7 +135,7 @@ public final class VoxyLodSnapshotInstaller {
             staging = null;
             Marker marker = new Marker(
                 FORMAT, worldId, layout.centerX(), layout.centerZ(), manifest.radius,
-                manifest.mapping_count, manifest.section_count, Instant.now().toString()
+                manifest.mapping_count, manifest.section_count, Instant.now().toString(), manifest.mappings.sha256
             );
             Files.writeString(worldRoot.resolve(MARKER_FILE), GSON.toJson(marker), StandardCharsets.UTF_8);
             System.setProperty(ErdtreeSnapshotInstaller.VOXY_IMPORT_STATE_PROPERTY, "completed");
@@ -711,7 +711,8 @@ public final class VoxyLodSnapshotInstaller {
         int radius,
         long mappings,
         long sections,
-        String installedAt
+        String installedAt,
+        String mappingSha256
     ) {
     }
 }

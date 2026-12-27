@@ -62,36 +62,36 @@ final class MultiplayerVoxySnapshotImporter {
         Path directory = VoxyLodSnapshotInstaller.snapshotDirectory();
         Path manifestPath = directory.resolve("manifest.json");
         SnapshotManifest manifest = readAndValidateManifest(manifestPath, directory, payload);
-        VoxyAccess access = awaitVoxy(world, sessionValid);
-        Path markerPath = markerPath(access.worldId());
-        ClientMarker existing = readMarker(markerPath);
-        if (existing != null && existing.matches(access.worldId(), payload)) {
-            access.close();
-            throw new AlreadyImportedException();
-        }
-
-        long started = System.nanoTime();
-        writeMarker(markerPath, ClientMarker.active(access.worldId(), payload));
-        try (access) {
-            access.awaitServicesDrained(sessionValid);
-            MappingRemap remap = mergeMappings(
-                directory.resolve(manifest.mappings.name), manifest, access, world, sessionValid
-            );
-            long transformed = writeSections(
-                directory.resolve(manifest.sections.name), manifest, payload, remap, access, sessionValid
-            );
-            access.flush();
-            writeMarker(markerPath, ClientMarker.completed(access.worldId(), payload));
-            double seconds = (System.nanoTime() - started) / 1_000_000_000.0;
-            LOGGER.info(
-                "Golden Erdtree multiplayer Voxy snapshot import completed: worldId={}, center=({}, {}), "
-                    + "blockMappings={}, biomeMappings={}, sections={}, transformedMiB={}, seconds={}.",
-                access.worldId(), payload.centerX(), payload.centerZ(), remap.blockIds.size(), remap.biomeIds.size(),
-                manifest.section_count, String.format("%.1f", transformed / 1048576.0), String.format("%.2f", seconds)
-            );
-        } catch (Throwable throwable) {
-            writeMarker(markerPath, ClientMarker.failed(access.worldId(), payload, throwable));
-            throw throwable;
+        // 标记目录或写盘失败时也要归还世界引用，重复导入只由同一个作用域关闭。
+        try (VoxyAccess access = awaitVoxy(world, sessionValid)) {
+            Path markerPath = markerPath(access.worldId());
+            ClientMarker existing = readMarker(markerPath);
+            if (existing != null && existing.matches(access.worldId(), payload)) {
+                throw new AlreadyImportedException();
+            }
+            long started = System.nanoTime();
+            writeMarker(markerPath, ClientMarker.active(access.worldId(), payload));
+            try {
+                access.awaitServicesDrained(sessionValid);
+                MappingRemap remap = mergeMappings(
+                    directory.resolve(manifest.mappings.name), manifest, access, world, sessionValid
+                );
+                long transformed = writeSections(
+                    directory.resolve(manifest.sections.name), manifest, payload, remap, access, sessionValid
+                );
+                access.flush();
+                writeMarker(markerPath, ClientMarker.completed(access.worldId(), payload));
+                double seconds = (System.nanoTime() - started) / 1_000_000_000.0;
+                LOGGER.info(
+                    "Golden Erdtree multiplayer Voxy snapshot import completed: worldId={}, center=({}, {}), "
+                        + "blockMappings={}, biomeMappings={}, sections={}, transformedMiB={}, seconds={}.",
+                    access.worldId(), payload.centerX(), payload.centerZ(), remap.blockIds.size(), remap.biomeIds.size(),
+                    manifest.section_count, String.format("%.1f", transformed / 1048576.0), String.format("%.2f", seconds)
+                );
+            } catch (Throwable throwable) {
+                writeMarker(markerPath, ClientMarker.failed(access.worldId(), payload, throwable));
+                throw throwable;
+            }
         }
     }
 
