@@ -30,6 +30,7 @@
   - 将 `erdtree_voxy_snapshot_v1`（LOD 0–4 级 `id_mappings.bin` 与 `sections.bin`）按目标中心重算 Section Key 后，直接通过临时暂存库原子写入 Voxy RocksDB，跳过耗时较长的 `WorldImporter`。
   - 与圣名城合装时，黄金树在主世界加载的默认阶段先写库并关闭句柄，完成标记包含映射文件的 SHA-256。圣名城在后续阶段核对世界、映射与分区边界，再追加自身远景。两份快照宜用同一来源库一起提取。
   - 单机 MCA 回退与联机快照导入共用一个后台队列。队列中的任务拿到时段后重新确认世界，联机导入在读取或写入本地标记失败时也归还世界引用。
+  - 联机导入先核验映射和远景分区两个文件的 SHA-256，再用原文件句柄从头读取。校验期间可取消。摘要损坏时在注册映射和写入远景之前退出。
   - 支持联机客户端通过 `SanctuarySnapshotPayload` 网络包触发本地 Voxy 导入，并经反射桥接 `dev.xantha.vss.client.cruise.LodHoldGate` 暂停 VSS 流式加载避免并发冲突。
   - `config/plaincraft_erdtree_snapshot/disable_voxy_snapshot_injection.flag` 存在时状态为 `disabled`，暂停预制 LOD 直写、从 MCA 批量导入和联机远景同步。地形照常加载。移除标记后，预制快照缺失时允许回退到 `WorldImporter`。
   - 单机回退导入与圣名城共用一个导入时段，排队后再次核对世界。导入未启动时仅清理已创建的服务，启动后由导入器配对释放世界引用。
