@@ -72,6 +72,7 @@ public final class VoxyLodSnapshotInstaller {
                 return SnapshotMetadata.unavailable();
             }
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            verifyTerrain(manifestPath.getParent(), manifest);
             String identity = manifest.format + ':' + manifest.file_version + ':'
                 + manifest.mappings.sha256.toUpperCase() + ':' + manifest.sections.sha256.toUpperCase();
             String identityHash = HexFormat.of().withUpperCase().formatHex(
@@ -106,6 +107,7 @@ public final class VoxyLodSnapshotInstaller {
         try {
             Manifest manifest = GSON.fromJson(Files.readString(manifestPath, StandardCharsets.UTF_8), Manifest.class);
             validateManifest(layout, directory, manifest);
+            verifyTerrain(directory, manifest);
             ClassLoader loader = VoxyLodSnapshotInstaller.class.getClassLoader();
             validateVoxyRuntime(loader, manifest);
             String worldId = worldId(loader, level);
@@ -158,6 +160,18 @@ public final class VoxyLodSnapshotInstaller {
                 }
             }
             return Result.FAILED;
+        }
+    }
+
+    // 旧快照两边都没有地形标识。新版由提取器复制 MCA 清单中的标识，防止复用另一轮的远景。
+    private static void verifyTerrain(Path directory, Manifest lod) throws IOException {
+        Path path = directory.getParent().resolve(MANIFEST_FILE);
+        var terrain = Files.isRegularFile(path)
+            ? com.google.gson.JsonParser.parseString(Files.readString(path)).getAsJsonObject()
+            : new com.google.gson.JsonObject();
+        String expected = terrain.has("terrain_id") ? terrain.get("terrain_id").getAsString() : null;
+        if (!java.util.Objects.equals(expected, lod.terrain_id)) {
+            throw new IOException("Voxy 远景与当前地形版本不一致，改用 MCA 导入");
         }
     }
 
@@ -666,6 +680,7 @@ public final class VoxyLodSnapshotInstaller {
     }
 
     private static final class Manifest {
+        private String terrain_id;
         String format;
         int file_version;
         String minecraft;

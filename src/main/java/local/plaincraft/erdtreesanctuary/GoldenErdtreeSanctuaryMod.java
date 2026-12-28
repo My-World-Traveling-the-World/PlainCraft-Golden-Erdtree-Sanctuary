@@ -4,6 +4,7 @@ import com.mojang.brigadier.Command;
 import local.plaincraft.erdtreesapling.ErdtreeGenerationManager;
 import local.plaincraft.erdtreesanctuary.peace.SanctuaryPeacefulZone;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
@@ -33,6 +34,7 @@ import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.util.datafix.DataFixTypes;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.nio.charset.StandardCharsets;
@@ -62,6 +64,25 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        Function<ServerLevel, int[]> center = world -> {
+            SanctuarySavedData saved = data(world);
+            SanctuaryLayout layout = saved.initialized() ? saved.layout() : ErdtreeSnapshotInstaller.selectLayout(world);
+            return new int[]{layout.centerX(), layout.centerZ()};
+        };
+        FabricLoader.getInstance().getObjectShare().put(MOD_ID + ":center_v1", center);
+        // 跨模组规划只读取已注册的主世界布局。后台线程无需访问 SavedData、重选位置或加载区块。
+        Function<ServerLevel, int[]> bounds = level -> {
+            if (level == null || level.dimension() != Level.OVERWORLD) return null;
+            var context = SanctuaryRuntime.get(level.getChunkSource().randomState().sampler());
+            if (context == null) return null;
+            SanctuaryLayout layout = context.layout();
+            if (context.snapshotInjected()) {
+                // MCA 由区块中心选入。圆外的区块边角也属于已发布的地形。
+                return new int[]{layout.centerX(), layout.centerZ(), SanctuaryLayout.MAX_RADIUS, 16};
+            }
+            return new int[]{layout.centerX(), layout.centerZ(), SanctuaryLayout.MAX_RADIUS};
+        };
+        FabricLoader.getInstance().getObjectShare().put(MOD_ID + ":bounds_v1", bounds);
         PayloadTypeRegistry.playS2C().register(SanctuarySnapshotPayload.TYPE, SanctuarySnapshotPayload.CODEC);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
             ServerLevel overworld = server.overworld();
@@ -107,7 +128,8 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                 biomes.getHolderOrThrow(SANCTUARY_BIOME),
                 biomes.getHolderOrThrow(SANCTUARY_OUTER_BIOME),
                 biomes.getHolderOrThrow(SANCTUARY_TRANSITION_BIOME),
-                externalHydrology);
+                externalHydrology, snapshot.injected());
+            invalidateBiomeCache();
             if (!snapshot.injected() && data.lazyTreeMode()) {
                 activateLazyTree(level, data, layout);
             }
@@ -117,6 +139,7 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                 SanctuaryRuntime.unmarkOverworldSource(
                     level.getChunkSource().getGenerator().getBiomeSource());
                 SanctuaryRuntime.unregister(level.getChunkSource().randomState().sampler());
+                invalidateBiomeCache();
             }
         });
         ServerChunkEvents.CHUNK_LOAD.register((level, chunk) -> {
@@ -159,6 +182,12 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                     .then(qualityCommand("high", ParticleQuality.HIGH))
                     .then(qualityCommand("cinematic", ParticleQuality.CINEMATIC))))
         ));
+    }
+
+    private static void invalidateBiomeCache() {
+        Object hook = FabricLoader.getInstance().getObjectShare().get(
+                "plaincraft-lithostitched-biome-optimizer:invalidate_layout_v1");
+        if (hook instanceof Runnable invalidate) invalidate.run();
     }
 
     private static String abbreviated(String value) {

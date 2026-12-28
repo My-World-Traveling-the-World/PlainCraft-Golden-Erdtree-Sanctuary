@@ -55,8 +55,11 @@ public final class SanctuaryTerrainFinalizer {
                 int blockX = minX + localX;
                 int blockZ = minZ + localZ;
                 if (!context.affectsTerrain(blockX, blockZ)) continue;
-                int currentTop = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, localX, localZ) - 1;
+                int currentTop = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, localX, localZ);
                 boolean external = context.externalHydrologyAt(blockX, blockZ);
+                if (context.externalHydrology().fromSnapshot()
+                    && context.riverStrength(blockX, blockZ) <= SanctuaryLayout.RIVER_WATER_THRESHOLD
+                    && !chunk.getBlockState(position.set(blockX, currentTop, blockZ)).getFluidState().isEmpty()) continue;
                 if (external && structureSensitive
                     && structures.hasAnyStructureAt(position.set(blockX, currentTop, blockZ))) continue;
                 int targetTop = Mth.clamp(currentTop, minY + 4, maxY - 2);
@@ -85,7 +88,7 @@ public final class SanctuaryTerrainFinalizer {
             }
         }
         if (changed) Heightmap.primeHeightmaps(chunk, WORLDGEN_HEIGHTMAPS);
-        if (layout.intersectsChunk(minX, minZ)) {
+        if (!context.externalHydrology().fromSnapshot() && layout.intersectsChunk(minX, minZ)) {
             applySurfaceDetails(chunk, layout, seaLevel, minX, minZ, position);
         }
     }
@@ -106,20 +109,21 @@ public final class SanctuaryTerrainFinalizer {
                 int blockZ = minZ + localZ;
                 if (!context.affectsTerrain(blockX, blockZ)) continue;
                 boolean external = context.externalHydrologyAt(blockX, blockZ);
-                int currentTop = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, localX, localZ) - 1;
+                int currentTop = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, localX, localZ);
                 if (external && structureSensitive
                     && structures.hasAnyStructureAt(position.set(blockX, currentTop, blockZ))) continue;
                 double strength = context.riverStrength(blockX, blockZ);
                 if (strength > SanctuaryLayout.RIVER_WATER_THRESHOLD) {
                     int waterLevel = context.riverWaterLevel(blockX, blockZ, seaLevel);
-                    int targetTop = currentTop;
                     double tunnel = external ? 0.0 : layout.riverTunnelStrength(blockX, blockZ, seaLevel);
                     if (tunnel > SanctuaryLayout.RIVER_TUNNEL_THRESHOLD) {
                         carveRiverTunnel(
                             chunk, blockX, blockZ, currentTop, waterLevel, strength, layout.seed(), position
                         );
                     } else {
-                        sealRiverWaterColumn(chunk, blockX, blockZ, targetTop, waterLevel, strength, external, position);
+                        int bedY = external ? context.externalHydrology().bedY(blockX, blockZ, waterLevel)
+                            : waterLevel - SanctuaryLayout.RIVER_WATER_DEPTH_BLOCKS;
+                        sealRiverWaterColumn(chunk, blockX, blockZ, currentTop, waterLevel, bedY, external, position);
                     }
                     changed = true;
                 } else if (!external && strength > 0.0
@@ -170,7 +174,7 @@ public final class SanctuaryTerrainFinalizer {
                 int blockX = minX + localX;
                 int blockZ = minZ + localZ;
                 if (!layout.contains(blockX, blockZ)) continue;
-                int surfaceY = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, localX, localZ) - 1;
+                int surfaceY = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, localX, localZ);
                 double riverStrength = layout.riverStrength(blockX, blockZ);
                 double trailStrength = layout.trailStrength(blockX, blockZ);
                 if (riverStrength > SanctuaryLayout.RIVER_WATER_THRESHOLD && surfaceY >= seaLevel - 12) {
@@ -314,9 +318,8 @@ public final class SanctuaryTerrainFinalizer {
     }
 
     private static void sealRiverWaterColumn(ChunkAccess chunk, int blockX, int blockZ, int targetTop,
-                                             int waterLevel, double strength, boolean external,
+                                             int waterLevel, int bedY, boolean external,
                                              BlockPos.MutableBlockPos position) {
-        int bedY = waterLevel - SanctuaryLayout.RIVER_WATER_DEPTH_BLOCKS;
         for (int blockY = bedY + 1; blockY <= waterLevel; blockY++) {
             chunk.setBlockState(position.set(blockX, blockY, blockZ), Blocks.WATER.defaultBlockState(), false);
         }
@@ -435,7 +438,7 @@ public final class SanctuaryTerrainFinalizer {
             for (int offsetZ = -2; offsetZ <= 2; offsetZ += 2) {
                 int sampleX = Mth.clamp(localX + offsetX, 0, 15);
                 int sampleZ = Mth.clamp(localZ + offsetZ, 0, 15);
-                int sampleY = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, sampleX, sampleZ) - 1;
+                int sampleY = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, sampleX, sampleZ);
                 minimum = Math.min(minimum, sampleY);
                 maximum = Math.max(maximum, sampleY);
             }

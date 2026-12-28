@@ -13,7 +13,6 @@ import net.minecraft.world.level.biome.Climate;
 public final class SanctuaryRuntime {
     private static final Map<Climate.Sampler, Context> CONTEXTS = new IdentityHashMap<>();
     private static volatile SamplerContext[] contextSnapshot = new SamplerContext[0];
-    private static volatile SamplerContext lastLookup;
 
     /**
      * 被标记为「主世界」的 BiomeSource 实例集合（按身份比较）。
@@ -37,7 +36,7 @@ public final class SanctuaryRuntime {
     private SanctuaryRuntime() {
     }
 
-    private static final Set<Holder<Biome>> SANCTUARY_BIOMES = Collections.synchronizedSet(new LinkedHashSet<>());
+    private static volatile Set<Holder<Biome>> activeBiomes = Set.of();
 
     /** 登记一个「主世界」BiomeSource，使其 {@code possibleBiomes()} 可被注入圣域群系。 */
     public static synchronized void markOverworldSource(BiomeSource source) {
@@ -63,18 +62,22 @@ public final class SanctuaryRuntime {
         return source != null && OVERWORLD_SOURCES.contains(source);
     }
 
-    public static synchronized void register(Climate.Sampler sampler, SanctuaryLayout layout,
+    public static void register(Climate.Sampler sampler, SanctuaryLayout layout,
                                              Holder<Biome> coreBiome, Holder<Biome> middleBiome,
                                              Holder<Biome> outerBiome, Holder<Biome> transitionBiome,
                                              SanctuaryExternalHydrology externalHydrology) {
+        register(sampler, layout, coreBiome, middleBiome, outerBiome, transitionBiome,
+                externalHydrology, externalHydrology.fromSnapshot());
+    }
+
+    public static synchronized void register(Climate.Sampler sampler, SanctuaryLayout layout,
+                                             Holder<Biome> coreBiome, Holder<Biome> middleBiome,
+                                             Holder<Biome> outerBiome, Holder<Biome> transitionBiome,
+                                             SanctuaryExternalHydrology externalHydrology, boolean snapshotInjected) {
         CONTEXTS.put(sampler, new Context(
-            layout, coreBiome, middleBiome, outerBiome, transitionBiome, externalHydrology
+            layout, coreBiome, middleBiome, outerBiome, transitionBiome, externalHydrology, snapshotInjected
         ));
         rebuildSnapshot();
-        SANCTUARY_BIOMES.add(coreBiome);
-        SANCTUARY_BIOMES.add(middleBiome);
-        SANCTUARY_BIOMES.add(outerBiome);
-        SANCTUARY_BIOMES.add(transitionBiome);
     }
 
     public static synchronized void unregister(Climate.Sampler sampler) {
@@ -83,13 +86,9 @@ public final class SanctuaryRuntime {
     }
 
     public static Context get(Climate.Sampler sampler) {
-        SamplerContext cached = lastLookup;
-        if (cached != null && cached.sampler() == sampler) {
-            return cached.context();
-        }
+        // 只读一次当前世界列表，防止卸载期间的旧查询把已注销的布局重新写回缓存。
         for (SamplerContext entry : contextSnapshot) {
             if (entry.sampler() == sampler) {
-                lastLookup = entry;
                 return entry.context();
             }
         }
@@ -105,16 +104,22 @@ public final class SanctuaryRuntime {
     }
 
     public static Set<Holder<Biome>> biomes() {
-        synchronized (SANCTUARY_BIOMES) {
-            return Set.copyOf(SANCTUARY_BIOMES);
-        }
+        return activeBiomes;
     }
 
     private static void rebuildSnapshot() {
+        // 卸载时一起释放旧注册表的群系持有者，防止下一个世界看到已卸载的实例。
+        Set<Holder<Biome>> biomes = new LinkedHashSet<>();
+        for (Context context : CONTEXTS.values()) {
+            biomes.add(context.coreBiome());
+            biomes.add(context.middleBiome());
+            biomes.add(context.outerBiome());
+            biomes.add(context.transitionBiome());
+        }
+        activeBiomes = Set.copyOf(biomes);
         contextSnapshot = CONTEXTS.entrySet().stream()
                 .map(entry -> new SamplerContext(entry.getKey(), entry.getValue()))
                 .toArray(SamplerContext[]::new);
-        lastLookup = null;
     }
 
     private record SamplerContext(Climate.Sampler sampler, Context context) {
@@ -122,25 +127,38 @@ public final class SanctuaryRuntime {
 
     public record Context(SanctuaryLayout layout, Holder<Biome> coreBiome, Holder<Biome> middleBiome,
                           Holder<Biome> outerBiome, Holder<Biome> transitionBiome,
-                          SanctuaryExternalHydrology externalHydrology) {
+                          SanctuaryExternalHydrology externalHydrology, boolean snapshotInjected) {
+        public Context(SanctuaryLayout layout, Holder<Biome> coreBiome, Holder<Biome> middleBiome,
+                       Holder<Biome> outerBiome, Holder<Biome> transitionBiome,
+                       SanctuaryExternalHydrology externalHydrology) {
+            this(layout, coreBiome, middleBiome, outerBiome, transitionBiome,
+                    externalHydrology, externalHydrology.fromSnapshot());
+        }
         public boolean intersectsTerrainChunk(int minBlockX, int minBlockZ) {
-            return layout.intersectsChunk(minBlockX, minBlockZ)
+            return (!externalHydrology.fromSnapshot() && layout.intersectsChunk(minBlockX, minBlockZ))
                 || externalHydrology.intersectsChunk(minBlockX, minBlockZ);
         }
 
+        private boolean proceduralAt(int blockX, int blockZ) {
+            // 区块边缘呈阶梯状。快照外的空角即使在理论半径内，也不能再次套用程序河谷。
+            return !externalHydrology.fromSnapshot() && layout.contains(blockX, blockZ);
+        }
+
         public boolean affectsTerrain(int blockX, int blockZ) {
-            return layout.contains(blockX, blockZ) || externalHydrology.strength(blockX, blockZ) > 0.0;
+            return proceduralAt(blockX, blockZ) || externalHydrology.strength(blockX, blockZ) > 0.0;
         }
 
         public boolean externalHydrologyAt(int blockX, int blockZ) {
-            return !layout.contains(blockX, blockZ) && externalHydrology.strength(blockX, blockZ) > 0.0;
+            return !proceduralAt(blockX, blockZ) && externalHydrology.strength(blockX, blockZ) > 0.0;
         }
 
         public double riverStrength(int blockX, int blockZ) {
+            if (externalHydrology.fromSnapshot()) return externalHydrology.strength(blockX, blockZ);
             return Math.max(layout.riverStrength(blockX, blockZ), externalHydrology.strength(blockX, blockZ));
         }
 
         public int riverWaterLevel(int blockX, int blockZ, int seaLevel) {
+            if (externalHydrology.fromSnapshot()) return externalHydrology.waterLevel(blockX, blockZ, seaLevel);
             double sanctuaryStrength = layout.riverStrength(blockX, blockZ);
             double externalStrength = externalHydrology.strength(blockX, blockZ);
             if (sanctuaryStrength >= externalStrength && sanctuaryStrength > 0.0) {
@@ -150,14 +168,14 @@ public final class SanctuaryRuntime {
         }
 
         public int targetSurfaceTop(int blockX, int blockZ, int seaLevel, int originalTop) {
-            if (layout.contains(blockX, blockZ)) {
+            if (proceduralAt(blockX, blockZ)) {
                 return layout.targetSurfaceTop(blockX, blockZ, seaLevel, originalTop);
             }
             return externalHydrology.targetSurfaceTop(blockX, blockZ, seaLevel, originalTop);
         }
 
         public int solidFoundationY(int blockX, int blockZ, int seaLevel, int targetTop, int minimumY) {
-            if (layout.contains(blockX, blockZ)) {
+            if (proceduralAt(blockX, blockZ)) {
                 return layout.solidFoundationY(blockX, blockZ, seaLevel, targetTop, minimumY);
             }
             return externalHydrology.foundationY(blockX, blockZ, targetTop, minimumY);

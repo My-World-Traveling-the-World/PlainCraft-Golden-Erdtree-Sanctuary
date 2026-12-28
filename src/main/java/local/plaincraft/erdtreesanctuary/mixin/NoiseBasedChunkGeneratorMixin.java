@@ -1,5 +1,6 @@
 package local.plaincraft.erdtreesanctuary.mixin;
 
+import local.plaincraft.erdtreesanctuary.SanctuaryLayout;
 import local.plaincraft.erdtreesanctuary.SanctuaryRuntime;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.WorldGenRegion;
@@ -37,8 +38,13 @@ public abstract class NoiseBasedChunkGeneratorMixin {
                 int blockX = minX + localX;
                 int blockZ = minZ + localZ;
                 if (!context.affectsTerrain(blockX, blockZ)) continue;
-                int originalTop = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, localX, localZ) - 1;
-                int originalFloor = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, localX, localZ) - 1;
+                // ChunkAccess#getHeight 已返回顶层方块坐标，区别于生成器的首个可用高度。
+                int originalTop = chunk.getHeight(Heightmap.Types.WORLD_SURFACE_WG, localX, localZ);
+                int originalFloor = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, localX, localZ);
+                if (context.externalHydrology().fromSnapshot() && originalFloor < originalTop
+                    && context.riverStrength(blockX, blockZ) <= SanctuaryLayout.RIVER_WATER_THRESHOLD) {
+                    continue;
+                }
                 if (context.externalHydrologyAt(blockX, blockZ) && structureSensitive
                     && structures.hasAnyStructureAt(position.set(blockX, originalTop, blockZ))) continue;
                 int targetTop = context.targetSurfaceTop(blockX, blockZ, seaLevel, originalTop);

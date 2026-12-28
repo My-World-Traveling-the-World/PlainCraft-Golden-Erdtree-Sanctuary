@@ -112,7 +112,7 @@ public final class SanctuarySavedData extends SavedData {
 
     public synchronized SanctuaryExternalHydrology externalHydrology(ServerLevel level, SanctuaryLayout layout) {
         if (!externalHydrologyInitialized) {
-            externalHydrology = SanctuaryExternalHydrology.plan(level, layout);
+            externalHydrology = SanctuaryExternalHydrology.plan(level, layout, snapshotInjected);
             externalHydrologyInitialized = true;
             setDirty();
         }
@@ -120,6 +120,8 @@ public final class SanctuarySavedData extends SavedData {
     }
 
     public void markSnapshotInjected(String format) {
+        // 首次安装中断时保存的兜底河网没有快照河口。续装成功后按实际出口重算一次。
+        if (!snapshotInjected) externalHydrologyInitialized = false;
         snapshotInjected = true;
         snapshotFormat = format;
         treeStarted = true;

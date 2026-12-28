@@ -1,11 +1,14 @@
 package local.plaincraft.erdtreesanctuary;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
 import net.minecraft.nbt.CompoundTag;
@@ -29,12 +32,18 @@ public final class SanctuaryExternalHydrology {
     private static final int OUTLET_SAMPLES = 720;
     private static final int MAX_ROUTES = 4;
     private static final int MIN_ROUTES = 2;
-    private static final SanctuaryExternalHydrology EMPTY = new SanctuaryExternalHydrology(new Route[0]);
+    private static final SanctuaryExternalHydrology EMPTY = new SanctuaryExternalHydrology(new Route[0], false);
 
     private final Route[] routes;
+    private final boolean fromSnapshot;
 
-    private SanctuaryExternalHydrology(Route[] routes) {
+    private SanctuaryExternalHydrology(Route[] routes, boolean fromSnapshot) {
         this.routes = routes;
+        this.fromSnapshot = fromSnapshot;
+    }
+
+    public boolean fromSnapshot() {
+        return fromSnapshot;
     }
 
     public static SanctuaryExternalHydrology empty() {
@@ -42,26 +51,40 @@ public final class SanctuaryExternalHydrology {
     }
 
     public static SanctuaryExternalHydrology plan(ServerLevel level, SanctuaryLayout layout) {
+        return plan(level, layout, false);
+    }
+
+    static SanctuaryExternalHydrology plan(ServerLevel level, SanctuaryLayout layout, boolean injected) {
         long started = System.nanoTime();
+        boolean measured = false;
         try {
-            SanctuaryExternalHydrology result = planInternal(level, layout);
+            SnapshotOutlets snapshot = null;
+            if (injected) {
+                Path file = FabricLoader.getInstance().getConfigDir().resolve("plaincraft_erdtree_snapshot/active/outlets.json");
+                measured = Files.isRegularFile(file);
+                if (measured) snapshot = SnapshotOutlets.read(file);
+            }
+            SanctuaryExternalHydrology result = planInternal(level, layout, snapshot);
             LOGGER.info("Golden Erdtree external hydrology ready in {} ms with {} connector(s): {}",
                 (System.nanoTime() - started) / 1_000_000L, result.routeCount(), result.describeRoutes());
             return result;
         } catch (Throwable failure) {
             if (failure instanceof VirtualMachineError virtualMachineError) throw virtualMachineError;
             LOGGER.error("Golden Erdtree external river planning failed; keeping the safe sanctuary-edge deltas.", failure);
-            return EMPTY;
+            return measured ? new SanctuaryExternalHydrology(new Route[0], true) : EMPTY;
         }
     }
 
-    private static SanctuaryExternalHydrology planInternal(ServerLevel level, SanctuaryLayout layout) {
+    private static SanctuaryExternalHydrology planInternal(ServerLevel level, SanctuaryLayout layout, SnapshotOutlets snapshot) {
         ChunkGenerator generator = level.getChunkSource().getGenerator();
         BiomeSource biomeSource = generator.getBiomeSource();
         Climate.Sampler sampler = level.getChunkSource().randomState().sampler();
         RandomState randomState = level.getChunkSource().randomState();
         HeightCache heights = new HeightCache(level, generator, randomState);
-        List<Outlet> outlets = detectOutlets(layout, level.getSeaLevel());
+        List<Outlet> outlets = snapshot == null ? detectOutlets(layout, level.getSeaLevel())
+            : snapshot.outlets().stream()
+                .filter(mouth -> mouth.bedY() > level.getMinBuildHeight() && mouth.waterY() < level.getMaxBuildHeight())
+                .map(mouth -> Outlet.measured(layout, mouth)).toList();
         List<Target> naturalTargets = new ArrayList<>();
         for (Outlet outlet : outlets) {
             Target target = findNaturalTarget(level, biomeSource, sampler, heights, layout, outlet);
@@ -73,7 +96,7 @@ public final class SanctuaryExternalHydrology {
             if (routes.size() >= MAX_ROUTES || overlapsTarget(routes, target, 640.0)) continue;
             routes.add(buildRoute(level, biomeSource, sampler, heights, layout, target));
         }
-        if (routes.size() < MIN_ROUTES) {
+        if (snapshot == null && routes.size() < MIN_ROUTES) {
             for (Outlet outlet : outlets) {
                 if (routes.size() >= MIN_ROUTES || usesOutlet(routes, outlet)) continue;
                 Target fallback = findLowlandDelta(level, biomeSource, sampler, heights, layout, outlet);
@@ -81,7 +104,7 @@ public final class SanctuaryExternalHydrology {
                 routes.add(buildRoute(level, biomeSource, sampler, heights, layout, fallback));
             }
         }
-        return routes.isEmpty() ? EMPTY : new SanctuaryExternalHydrology(routes.toArray(Route[]::new));
+        return new SanctuaryExternalHydrology(routes.toArray(Route[]::new), snapshot != null);
     }
 
     public int routeCount() {
@@ -107,6 +130,11 @@ public final class SanctuaryExternalHydrology {
     }
 
     public int waterLevel(int blockX, int blockZ, int seaLevel) {
+        Route bestRoute = nearestRoute(blockX, blockZ);
+        return bestRoute == null ? seaLevel : bestRoute.waterLevel(blockX, blockZ);
+    }
+
+    private Route nearestRoute(int blockX, int blockZ) {
         Route bestRoute = null;
         double bestStrength = 0.0;
         for (Route route : routes) {
@@ -117,13 +145,24 @@ public final class SanctuaryExternalHydrology {
                 bestRoute = route;
             }
         }
-        return bestRoute == null ? seaLevel : bestRoute.waterLevel(blockX, blockZ);
+        return bestRoute;
+    }
+
+    int bedY(int blockX, int blockZ, int waterY) {
+        if (!fromSnapshot) return waterY - SanctuaryLayout.RIVER_WATER_DEPTH_BLOCKS;
+        Route route = nearestRoute(blockX, blockZ);
+        return route == null ? waterY - SanctuaryLayout.RIVER_WATER_DEPTH_BLOCKS : route.bedY(blockX, blockZ, waterY);
     }
 
     public int targetSurfaceTop(int blockX, int blockZ, int seaLevel, int originalTop) {
         double strength = strength(blockX, blockZ);
         if (strength <= 0.0) return originalTop;
         int waterLevel = waterLevel(blockX, blockZ, seaLevel);
+        if (fromSnapshot) {
+            if (strength > SanctuaryLayout.RIVER_WATER_THRESHOLD) return bedY(blockX, blockZ, waterLevel);
+            double bank = smoothstep(strength / SanctuaryLayout.RIVER_WATER_THRESHOLD);
+            return Math.min(originalTop, (int)Math.round(originalTop + (waterLevel + 1 - originalTop) * bank));
+        }
         int bedTop = waterLevel - 2 - (int)Math.round(strength * 3.0);
         double valley = SanctuaryLayout.smoothstepValue(Mth.clamp(strength / 0.52, 0.0, 1.0));
         int carved = (int)Math.round(originalTop + (bedTop - originalTop) * valley);
@@ -140,18 +179,19 @@ public final class SanctuaryExternalHydrology {
         ListTag routeTags = new ListTag();
         for (Route route : routes) routeTags.add(route.save());
         tag.put("Routes", routeTags);
+        tag.putBoolean("SnapshotOutlets", fromSnapshot);
         return tag;
     }
 
     public static SanctuaryExternalHydrology load(CompoundTag tag) {
         ListTag routeTags = tag.getList("Routes", Tag.TAG_COMPOUND);
-        if (routeTags.isEmpty()) return EMPTY;
+        boolean measured = tag.getBoolean("SnapshotOutlets");
         List<Route> routes = new ArrayList<>();
         for (int index = 0; index < routeTags.size(); index++) {
             Route route = Route.load(routeTags.getCompound(index));
             if (route != null) routes.add(route);
         }
-        return routes.isEmpty() ? EMPTY : new SanctuaryExternalHydrology(routes.toArray(Route[]::new));
+        return new SanctuaryExternalHydrology(routes.toArray(Route[]::new), measured);
     }
 
     private String describeRoutes() {
@@ -193,7 +233,7 @@ public final class SanctuaryExternalHydrology {
             int blockX = layout.centerX() + (int)Math.round(Math.cos(angle) * OUTLET_RADIUS);
             int blockZ = layout.centerZ() + (int)Math.round(Math.sin(angle) * OUTLET_RADIUS);
             candidates.add(new Outlet(blockX, blockZ, angle, strength,
-                layout.riverWaterLevel(blockX, blockZ, seaLevel)));
+                layout.riverWaterLevel(blockX, blockZ, seaLevel), 0, 0));
         }
         candidates.sort(Comparator.comparingDouble(Outlet::strength).reversed());
         List<Outlet> outlets = new ArrayList<>();
@@ -223,9 +263,10 @@ public final class SanctuaryExternalHydrology {
                 int blockZ = layout.centerZ() + (int)Math.round(Math.sin(angle) * radius);
                 Holder<Biome> biome = sampleBiome(biomeSource, sampler, blockX, seaLevel, blockZ);
                 String biomeId = biomeId(biome);
-                if (!isRiverLike(biomeId)) continue;
+                if (!outlet.acceptsDirection(blockX, blockZ) || !outlet.acceptsWater(biomeId)) continue;
                 int top = heights.top(blockX, blockZ);
-                if (top > seaLevel + 30 || top > outlet.startWater + 2) continue;
+                if (top > seaLevel + 30 || top > outlet.maxTargetHeight()) continue;
+                if (outlet.measured() && !heights.hasWater(blockX, blockZ, top)) continue;
                 double routeLength = Math.hypot(blockX - outlet.x, blockZ - outlet.z);
                 double score = routeLength + Math.abs(angleOffset) * 520.0
                     + Math.max(0, top - seaLevel - 3) * 28.0 + Math.abs(top - seaLevel) * 2.5;
@@ -241,9 +282,10 @@ public final class SanctuaryExternalHydrology {
                 int blockZ = best.z + offsetZ;
                 Holder<Biome> biome = sampleBiome(biomeSource, sampler, blockX, seaLevel, blockZ);
                 String biomeId = biomeId(biome);
-                if (!isRiverLike(biomeId)) continue;
+                if (!outlet.acceptsDirection(blockX, blockZ) || !outlet.acceptsWater(biomeId)) continue;
                 int top = heights.top(blockX, blockZ);
-                if (top > outlet.startWater + 2) continue;
+                if (top > outlet.maxTargetHeight()) continue;
+                if (outlet.measured() && !heights.hasWater(blockX, blockZ, top)) continue;
                 double score = Math.hypot(blockX - outlet.x, blockZ - outlet.z)
                     + Math.max(0, top - seaLevel - 3) * 30.0 + Math.abs(top - seaLevel) * 2.5;
                 if (score < refined.score) {
@@ -307,6 +349,7 @@ public final class SanctuaryExternalHydrology {
                 double offset = Mth.clamp(previousOffset + offsetStep * 48.0, -maximumOffset, maximumOffset);
                 int blockX = (int)Math.round(baseX + normalX * offset);
                 int blockZ = (int)Math.round(baseZ + normalZ * offset);
+                if (outlet.measured() && !outlet.acceptsDirection(blockX, blockZ)) continue;
                 int top = heights.top(blockX, blockZ);
                 String biomeId = biomeId(sampleBiome(biomeSource, sampler, blockX, seaLevel, blockZ));
                 double heightCost = Math.abs(top - expectedTop) * 2.4
@@ -326,11 +369,16 @@ public final class SanctuaryExternalHydrology {
             previousOffset = bestOffset;
         }
         smooth(pointsX, pointsZ, 2);
-        int targetWater = Mth.clamp(target.top, seaLevel - 4, outlet.startWater);
-        double startWidth = 28.0 + outlet.strength * 8.0;
+        if (outlet.measured()) {
+            // 前 48 格保持快照出口的真实切线，平滑和低地搜索都不能把开头掰回岸上。
+            pointsX[1] = outlet.x + (int)Math.round(48 * Math.cos(outlet.angle));
+            pointsZ[1] = outlet.z + (int)Math.round(48 * Math.sin(outlet.angle));
+        }
+        int targetWater = Math.min(outlet.startWater, Math.max(target.top, seaLevel - 4));
+        double startWidth = outlet.measured() ? outlet.halfWidth : 28.0 + outlet.strength * 8.0;
         double endWidth = target.naturalRiver ? 21.0 : 28.0;
         return new Route(pointsX, pointsZ, outlet.startWater, targetWater, startWidth, endWidth,
-            target.naturalRiver ? "river" : "lowland_delta", target.biomeId);
+            target.naturalRiver ? "river" : "lowland_delta", target.biomeId, outlet.depth);
     }
 
     private static void smooth(int[] pointsX, int[] pointsZ, int passes) {
@@ -383,7 +431,27 @@ public final class SanctuaryExternalHydrology {
         return value * value * (3.0 - 2.0 * value);
     }
 
-    private record Outlet(int x, int z, double angle, double strength, int startWater) {
+    private record Outlet(int x, int z, double angle, double strength, int startWater, int halfWidth, int depth) {
+        static Outlet measured(SanctuaryLayout layout, SnapshotOutlets.Mouth mouth) {
+            return new Outlet(layout.centerX() + mouth.x(), layout.centerZ() + mouth.z(),
+                Math.atan2(mouth.dz(), mouth.dx()), 1.0, mouth.waterY(), mouth.halfWidth(), mouth.waterY() - mouth.bedY());
+        }
+
+        boolean measured() {
+            return halfWidth > 0;
+        }
+
+        boolean acceptsDirection(int toX, int toZ) {
+            return !measured() || (toX - x) * Math.cos(angle) + (toZ - z) * Math.sin(angle) > 48;
+        }
+
+        boolean acceptsWater(String biomeId) {
+            return isRiverLike(biomeId) || measured() && biomeId.contains("ocean");
+        }
+
+        int maxTargetHeight() {
+            return measured() ? startWater : startWater + 2;
+        }
     }
 
     private record Target(Outlet outlet, int x, int z, int top, double score,
@@ -408,6 +476,13 @@ public final class SanctuaryExternalHydrology {
                 blockX, blockZ, Heightmap.Types.WORLD_SURFACE_WG, level, randomState
             ) - 1);
         }
+
+        private boolean hasWater(int blockX, int blockZ, int top) {
+            // 河流群系也可能是干谷，只有实际水柱才能接收快照出口。
+            return top >= level.getSeaLevel() - 4 && generator.getBaseHeight(
+                blockX, blockZ, Heightmap.Types.OCEAN_FLOOR_WG, level, randomState
+            ) - 1 < top;
+        }
     }
 
     private static final class Route {
@@ -417,6 +492,7 @@ public final class SanctuaryExternalHydrology {
         private final double totalLength;
         private final int startWater;
         private final int targetWater;
+        private final int startDepth;
         private final double startWidth;
         private final double endWidth;
         private final String targetKind;
@@ -428,11 +504,12 @@ public final class SanctuaryExternalHydrology {
         private final int margin;
 
         private Route(int[] x, int[] z, int startWater, int targetWater, double startWidth, double endWidth,
-                      String targetKind, String targetBiome) {
+                      String targetKind, String targetBiome, int startDepth) {
             this.x = x;
             this.z = z;
             this.startWater = startWater;
             this.targetWater = targetWater;
+            this.startDepth = startDepth;
             this.startWidth = startWidth;
             this.endWidth = endWidth;
             this.targetKind = targetKind;
@@ -480,7 +557,7 @@ public final class SanctuaryExternalHydrology {
             Projection projection = project(blockX, blockZ);
             double width = startWidth + (endWidth - startWidth) * projection.progress;
             double confluence = smoothstep(Mth.clamp((0.20 - projection.progress) / 0.20, 0.0, 1.0));
-            width *= 1.0 + confluence * 0.32;
+            if (startDepth == 0) width *= 1.0 + confluence * 0.32;
             double channel = smoothstep(Mth.clamp((width + 16.0 - projection.distance) / 32.0, 0.0, 1.0));
             if ("lowland_delta".equals(targetKind)) {
                 int last = x.length - 1;
@@ -494,6 +571,13 @@ public final class SanctuaryExternalHydrology {
         private int waterLevel(int blockX, int blockZ) {
             double progress = smoothstep(project(blockX, blockZ).progress);
             return (int)Math.round(startWater + (targetWater - startWater) * progress);
+        }
+
+        private int bedY(int blockX, int blockZ, int waterY) {
+            // 首段与快照水深齐平，过渡到天然河床，避免接缝直接切成十格深槽。
+            double distance = project(blockX, blockZ).progress * totalLength;
+            double blend = smoothstep(Mth.clamp((distance - 32.0) / 128.0, 0.0, 1.0));
+            return waterY - (int)Math.round(startDepth + (5 - startDepth) * blend);
         }
 
         private Projection project(int blockX, int blockZ) {
@@ -530,6 +614,7 @@ public final class SanctuaryExternalHydrology {
             tag.putIntArray("Points", points);
             tag.putInt("StartWater", startWater);
             tag.putInt("TargetWater", targetWater);
+            tag.putInt("StartDepth", startDepth);
             tag.putInt("StartWidth", (int)Math.round(startWidth * 100.0));
             tag.putInt("EndWidth", (int)Math.round(endWidth * 100.0));
             tag.putString("TargetKind", targetKind);
@@ -548,7 +633,7 @@ public final class SanctuaryExternalHydrology {
             }
             return new Route(x, z, tag.getInt("StartWater"), tag.getInt("TargetWater"),
                 tag.getInt("StartWidth") / 100.0, tag.getInt("EndWidth") / 100.0,
-                tag.getString("TargetKind"), tag.getString("TargetBiome"));
+                tag.getString("TargetKind"), tag.getString("TargetBiome"), tag.getInt("StartDepth"));
         }
     }
 
