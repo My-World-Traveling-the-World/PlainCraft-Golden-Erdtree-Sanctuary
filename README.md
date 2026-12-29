@@ -24,11 +24,17 @@
 
 [![黄金树圣域 V2 三维预览，点击在 GitHub 旋转查看](docs/gallery/preview.jpg)](docs/gallery/erdtree.stl)
 
-**[在 GitHub 旋转查看黄金树](docs/gallery/erdtree.stl)** · **[下载彩色交互图鉴](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary/raw/refs/heads/main/index.html)** · [取景导览](docs/README.md)
+**[在 GitHub 旋转查看黄金树](docs/gallery/erdtree.stl)** · **[下载完整全景 ZIP](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary/archive/refs/heads/main.zip)** · [取景导览](docs/README.md)
 
-整合包本轮使用第十四轮地形，共 104 个区域文件、82,900 个区块。图鉴可单独离线打开。新世界安装还需对应的 MCA 地形包，旧版 Voxy 远景已暂停自动导入，待加载完成后重新提取。[V2 快照与远景设置](快照安装说明.md)
+**默认进入全景，共 737 个取景点。** 解压完整 ZIP，保留 `docs/gallery/terrain/`，双击根目录的 `index.html`。从地图进入街区，搜索 1,104 个门牌，点「门面」或「檐脊」看外观，右上角「全景」返回。只下载 HTML 时可浏览街区单册。
 
-点击封面可旋转查看树冠和根系的缩略模型。下载 `index.html` 后用浏览器打开，能看 **71 组、500 个逐方块镜头**。在「抱枝村」的第一幅取景里选一处目的地，拖动「沿路取景」，可以逐级登上南根的旋梯。
+沿林岸走进木屋群。窗下用木托接住叶簇，门楣嵌入蜂巢与暖色纹样。沿十二片聚落的房檐看过去，八种旧屋形上穿插铜色瓦垄、琥珀灯和翘起的脊端。
+
+![曙色港门面、林间屋脊与蓝瓷道蜂糖铺](docs/gallery/facades.jpg)
+
+整合包本轮使用第十五轮地形，共 104 个区域文件、82,900 个区块。整包解压后可离线打开。新世界安装还需对应的 MCA 地形包，旧版 Voxy 远景已暂停自动导入，待加载完成后重新提取。[V2 快照与远景设置](快照安装说明.md)
+
+点击封面可旋转查看树冠和根系的缩略模型。街区单册收录 **71 组、500 个逐方块镜头**。在「抱枝村」的第一幅取景里选一处目的地，拖动「沿路取景」，可以逐级登上南根的旋梯。
 
 ### 从林梢下的灯门进屋
 

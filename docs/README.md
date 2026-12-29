@@ -1,10 +1,10 @@
 # 云游四海 · 黄金树圣域文档中心
 
-[返回项目主页](../README.md) · [在 GitHub 旋转查看黄金树](gallery/erdtree.stl) · [下载彩色交互图鉴](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary/raw/refs/heads/main/index.html)
+[返回项目主页](../README.md) · [在 GitHub 旋转查看黄金树](gallery/erdtree.stl) · [下载完整全景 ZIP](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary/archive/refs/heads/main.zip)
 
 ## V2 取景导览
 
-**第十四轮地形与聚落已进入 V2 客户端实测。** 在浏览器打开下载的 `index.html`，从建筑首幅取景选择步行目的地。前二十七组支持「沿路取景」，将滑块拉回最左端可看全程，切换楼层可查看室内。下表以黄金树为中心标明方位。
+**第十五轮地形与聚落已进入 V2 客户端实测。** 解压后保留 `docs/gallery/terrain/`，在浏览器打开根目录 `index.html`，从建筑首幅取景选择步行目的地。前二十七组支持「沿路取景」，将滑块拉回最左端可看全程，切换楼层可查看室内。下表以黄金树为中心标明方位。
 
 | 方位 | 取景点 | 看点 |
 | --- | --- | --- |
