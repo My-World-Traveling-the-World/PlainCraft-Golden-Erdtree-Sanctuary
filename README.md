@@ -4,7 +4,7 @@
 
 ### PlainCraft Golden Erdtree Sanctuary
 
-**穿过外围林地，沿着麦田与花海之间的河道，走进黄金树下的圣树之庭。**
+**沿水镜林的弓桥寻路，在林间灯市歇脚，再循南根旋梯登上抱枝村。**
 
 [![Version](https://img.shields.io/badge/Version-0.7.18-gold?style=flat-square)](gradle.properties)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62b47a?style=flat-square)](https://www.minecraft.net/)
@@ -20,11 +20,13 @@
 
 ## 🌳 黄金树圣域三维图鉴
 
-**V2 第十四轮仅供预览。** 当前整合包使用 V1 圣域快照。
+**V2 · 新世界实测版**　先看河岸与十二处新聚落的起伏，再从屋外切到室内，检查门廊、柜台和楼梯。
 
 [![黄金树圣域 V2 三维预览，点击在 GitHub 旋转查看](docs/gallery/preview.jpg)](docs/gallery/erdtree.stl)
 
-**[在 GitHub 旋转查看黄金树](docs/gallery/erdtree.stl)** · **[下载彩色交互图鉴](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary/raw/refs/heads/main/docs/gallery/index.html)** · [取景导览](docs/README.md)
+**[在 GitHub 旋转查看黄金树](docs/gallery/erdtree.stl)** · **[下载彩色交互图鉴](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary/raw/refs/heads/main/index.html)** · [取景导览](docs/README.md)
+
+整合包本轮使用第十四轮地形，共 104 个区域文件、82,900 个区块。图鉴可单独离线打开。新世界安装还需对应的 MCA 地形包，旧版 Voxy 远景已暂停自动导入，待加载完成后重新提取。[V2 快照与远景设置](快照安装说明.md)
 
 点击封面可旋转查看树冠和根系的缩略模型。下载 `index.html` 后用浏览器打开，能看 **71 组、500 个逐方块镜头**。在「抱枝村」的第一幅取景里选一处目的地，拖动「沿路取景」，可以逐级登上南根的旋梯。
 

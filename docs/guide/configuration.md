@@ -24,6 +24,7 @@ peacefulZoneEnabled=true
 ├── disable_voxy_snapshot_injection.flag   # 可选：存在时暂停 LOD 直写、MCA 批量导入和联机远景同步
 └── active/
     ├── manifest.json                      # erdtree_snapshot_v1 清单（含 32 点边界高度与区域清单）
+    ├── outlets.json                       # V2 的河口数据
     ├── region/
     │   └── r.*.*.mca                      # 模板区域文件（需已剥离结构与计划刻）
     └── voxy_lod/                          # 可选：erdtree_voxy_snapshot_v1 远景快照
