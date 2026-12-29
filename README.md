@@ -4,7 +4,7 @@
 
 ### PlainCraft Golden Erdtree Sanctuary
 
-为「云游四海」整合包打造的黄金树圣域核心模组：支持 `.mca` 地形快照与 Voxy LOD 快速重定位注入、四档群系、可配置和平区与懒加载巨树退路。
+**穿过外围林地，沿着麦田与花海之间的河道，走进黄金树下的圣树之庭。**
 
 [![Version](https://img.shields.io/badge/Version-0.7.18-gold?style=flat-square)](gradle.properties)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62b47a?style=flat-square)](https://www.minecraft.net/)
@@ -14,13 +14,33 @@
 [![GitHub Stars](https://img.shields.io/github/stars/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary?style=flat-square)](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary/stargazers)
 [![GitHub Issues](https://img.shields.io/github/issues/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary?style=flat-square)](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary/issues)
 
-[文档中心](docs/README.md) · [玩法机制](docs/guide/gameplay.md) · [配置说明](docs/guide/configuration.md) · [已知问题](docs/maintenance/known-issues.md) · [云游四海主页](https://github.com/My-World-Traveling-the-World)
+[文档中心](docs/README.md) · [玩法与命令](docs/guide/gameplay.md) · [配置与快照](docs/guide/configuration.md) · [已知问题](docs/maintenance/known-issues.md) · [云游四海主页](https://github.com/My-World-Traveling-the-World)
 
 </div>
 
+## 🌳 黄金树圣域三维图鉴
+
+**V2 第十一轮仅供预览。** 当前整合包使用 V1 圣域快照。
+
+[![黄金树圣域 V2 三维预览，点击在 GitHub 旋转查看](docs/gallery/preview.jpg)](docs/gallery/erdtree.stl)
+
+**[在 GitHub 旋转查看黄金树](docs/gallery/erdtree.stl)** · **[下载彩色交互图鉴](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary/raw/refs/heads/main/docs/gallery/index.html)** · [取景导览](docs/README.md)
+
+点击封面可旋转查看树冠和根系的缩略模型。下载 `index.html` 后直接用浏览器打开，能看 **44 组、220 个逐方块镜头**。从「树冠」看金叶垂穗，切到「树纹」看金脉分梢，再到「木犀」看沿坡而建的四户人家。可以切楼层、开夜景，或从入口选一个目的地。
+
+从黄金树向南看，**育林**的三座温室各有一种颜色的玻璃屋脊，**果坊**的红果窗后藏着一架木榨床。再转向北坡，**风庭**的观星屋从青瓦穹顶探出一截铜镜筒。穿过**汤屋**的两重木门，还能看见热石炉铜格里透出的火光。
+
 ---
 
-## ✨ 核心特性
+## 🍃 探索圣域
+
+黄金树圣域是「云游四海」的主世界生成模组。从黄金树下的圣树之庭出发，穿过圣域与外围林地，直到 **2,600 格**外的自然过渡带边缘，沿途四种专属群系都在默认开启的和平区内。
+
+- **寻找黄金树**　拥有 2 级命令权限的玩家可用 `/erdtree sanctuary locate` 查询圣域中心的 X、Z 坐标。[玩法与命令](docs/guide/gameplay.md)
+- **调整落叶和光点**　按 `G` 打开粒子设置，在关闭、低、中、高和电影级之间切换。每位玩家可独立设置。[画质与快捷键](docs/guide/gameplay.md)
+- **创建新世界**　模组可载入预制的 `.mca` 地形和 Voxy 远景。缺少地形快照时，黄金树会随区块加载逐步生成。[配置与快照目录](docs/guide/configuration.md)
+
+## ✨ 生成与联动机制
 
 - **新世界快照快速重定位（`ErdtreeSnapshotInstaller` / `McaRegionRelocator`）**
   - 从 `config/plaincraft_erdtree_snapshot/active/` 读取 `erdtree_snapshot_v1` 快照，支持 1–6 线程并发二进制 `.mca` 区块坐标重定位、WAL 事务保护与标记文件记录。
@@ -34,10 +54,10 @@
   - 支持联机客户端通过 `SanctuarySnapshotPayload` 网络包触发本地 Voxy 导入，并经反射桥接 `dev.xantha.vss.client.cruise.LodHoldGate` 暂停 VSS 流式加载避免并发冲突。
   - `config/plaincraft_erdtree_snapshot/disable_voxy_snapshot_injection.flag` 存在时状态为 `disabled`，暂停预制 LOD 直写、从 MCA 批量导入和联机远景同步。地形照常加载。移除标记后，预制快照缺失时允许回退到 `WorldImporter`。
   - 单机回退导入与圣名城共用一个导入时段，排队后再次核对世界。导入未启动时仅清理已创建的服务，启动后由导入器配对释放世界引用。
-- **程序化圣域布局、外部水系与懒加载树苗退路**
+- **圣域布局、外部水系与按区块生成的黄金树**
   - `SanctuaryLayout` 定义核心空地半径 `480`、主体半径 `2000`、过渡环外沿半径 `2600`（`MAX_RADIUS = 2600`），涵盖主河、支流、小溪、湖泊、麦田、花田、山丘、悬崖、峡谷、台地、穿山河道隧道与外部水系连接（`SanctuaryExternalHydrology`，搜索半径 `4200`）。
   - 4 个专属群系（`erdtree_sanctuary`、`erdtree_sanctuary_core`、`erdtree_sanctuary_outer`、`erdtree_sanctuary_transition`）配合主世界 `BiomeSource` 白名单隔离，防止污染下界与末地。
-  - 当未安装 `.mca` 快照时，自动回退调用 `plaincraft_erdtree_sapling` 的 `ErdtreeGenerationManager.activateLazy(...)` 按区块加载进度流式生成黄金树。
+  - 缺少 `.mca` 快照时，模组调用 `plaincraft_erdtree_sapling` 的 `ErdtreeGenerationManager.activateLazy(...)`，按区块加载进度逐步生成黄金树。
 - **集成和平区（`SanctuaryPeacefulZone`）**
   - 默认开启，在主世界 `2600` 格圣域半径（含过渡带）内清除敌对生物群系生成表，并在实体加入世界、区块生成与 Tick 边界巡检时拦截或移除敌对生物（在 `fabric.mod.json` 中声明 `breaks: plaincraft_erdtree_peaceful_zone`）。
 - **圣域粒子与环境音效**
@@ -95,6 +115,7 @@ flowchart TD
 - [已知问题与构建注意事项](docs/maintenance/known-issues.md)
 - [历史快照安装说明（0.7.12.2）](快照安装说明.md) · [历史更新说明（0.7.12.2）](更新说明-0.7.12.2.md)
 - [贡献指南](CONTRIBUTING.md)
+
 ---
 
 ## 🧩 云游四海生态
