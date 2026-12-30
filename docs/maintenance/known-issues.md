@@ -27,7 +27,7 @@ def instanceMods = file('<local-instance>/mods')
 
 ## 3. 清单与历史文档版本对齐情况
 
-- `gradle.properties` 中的当前版本号为 `0.7.22`。
+- `gradle.properties` 中的当前版本号为 `0.7.23`。
 - [快照安装说明](../../快照安装说明.md) 中的正式包使用 Gradle 9.4.1 和 Zulu JDK 25.0.5.0.3（`--release 21`）构建。核对 JAR 摘要时请使用相同的编译器版本。
 - 根目录下的 `plaincraft-golden-erdtree-sanctuary-manifest.json` 仍保留历史快照生成记录中的 `"version": "0.7.12.8"`。
 - 根目录下的 `快照安装说明.md` 顶部列出本轮地形标识。文末旧版实测与 `更新说明-0.7.12.2.md` 对应 `0.7.12.2` 归档包。

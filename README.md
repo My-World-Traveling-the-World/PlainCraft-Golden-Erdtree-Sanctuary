@@ -6,7 +6,7 @@
 
 **循八封信登上树冠的日轮殿，再到林间找一座藏在龟背上的花园。**
 
-[![Version](https://img.shields.io/badge/Version-0.7.22-gold?style=flat-square)](gradle.properties)
+[![Version](https://img.shields.io/badge/Version-0.7.23-gold?style=flat-square)](gradle.properties)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62b47a?style=flat-square)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric%20Loader-%3E%3D0.16.0-dbd0b4?style=flat-square)](https://fabricmc.net/)
 [![Java](https://img.shields.io/badge/Java-21-orange?style=flat-square)](https://adoptium.net/)
@@ -18,7 +18,7 @@
 
 </div>
 
-## 🌳 金枝奇境 · V2 第二十四轮
+## 🌳 四方灯桥 · V2 第二十五轮
 
 黄金树圣域为 Minecraft 主世界带来一棵可以走进去的巨树。树心有八层环街，枝上有村落，树下的驿道穿过四座金门，连起湖村、麦田与林冠花园。
 
@@ -26,9 +26,11 @@
 
 ![金枝奇境的焰心木棉与碧潮金轴浑仪](docs/gallery/highlights.jpg)
 
+从根下灯市到云间书院，八层环街各有四座灯桥通向水梯。沿旋梯上楼，可以看到 88 盏新柱灯。到 Y203 的西桥尽头，沿环街分别走向木刻室和花匠房。 [查看四方灯桥](index.html#tree-v2529)
+
 ### 打开三维图鉴
 
-完整解压 ZIP，保留 `docs/gallery/terrain/` 目录，用浏览器打开仓库根目录的 [index.html](index.html)。离线图鉴收录 **7 个主题、261 个片区、2,529 个镜头和 2,241 个门牌**。
+完整解压 ZIP，保留 `docs/gallery/terrain/` 目录，用浏览器打开仓库根目录的 [index.html](index.html)。离线图鉴收录 **7 个主题、262 个片区、2,537 个镜头和 2,241 个门牌**。
 
 - **景点**　按主题分类，再选片区，或在「行旅图」上选一个落点。点「看全貌」找到入口，再用「看细节」换个角度。点「全景」回到整棵树。
 - **房屋**　输入四位门牌号，按回车进屋。搜索框也能跨片区查景名、职业和坐标。选「剖切」逐层看陈设，带路线的地点可选「步行」，拖动滑块沿金线前进。
@@ -105,7 +107,7 @@
 
 从黄金树下的圣树之庭出发，穿过圣域与外围林地，直到 **2,600 格**外的自然过渡带边缘，沿途四种专属群系都在默认开启的和平区内。
 
-- **创建新世界**　客户端使用模组 `0.7.22` 和第二十四轮「金枝奇境」地形副本。整合包另行提供游戏用的 MCA 快照，含 104 个区域文件、82,900 个区块。当前暂停 Voxy 远景自动导入。缺少地形快照时，黄金树随区块加载逐步生成。[V2 快照安装说明](快照安装说明.md)
+- **创建新世界**　客户端使用模组 `0.7.23` 和第二十五轮「四方灯桥」地形副本。整合包另行提供游戏用的 MCA 快照，含 104 个区域文件、82,900 个区块。当前暂停 Voxy 远景自动导入。缺少地形快照时，黄金树随区块加载逐步生成。[V2 快照安装说明](快照安装说明.md)
 - **寻找黄金树**　拥有 2 级命令权限的玩家可用 `/erdtree sanctuary locate` 查询圣域中心。存档里有树心城时，命令还会标出抱枝门。到达树心城后，所有玩家都可用 `/erdtree sanctuary guide` 查询灯亭位置和水梯方向。[玩法与命令](docs/guide/gameplay.md)
 - **调整落叶和光点**　按 `G` 打开粒子设置，在关闭、低、中、高和电影级之间切换。每位玩家可独立设置。[画质与快捷键](docs/guide/gameplay.md)
 
