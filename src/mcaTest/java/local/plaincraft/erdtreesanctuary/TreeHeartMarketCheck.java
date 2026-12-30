@@ -1,8 +1,15 @@
 package local.plaincraft.erdtreesanctuary;
 
+import java.io.IOException;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
+import java.util.stream.IntStream;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
@@ -13,6 +20,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BubbleColumnBlock;
 
@@ -58,7 +66,8 @@ public final class TreeHeartMarketCheck {
         if (floors.size() != 8) throw new AssertionError(floors);
         checkRecovery(data);
         checkLifts(layout);
-        System.out.println("TreeHeartMarketCheck PASS stalls=8 offers=16 recovery=PASS lifts=8 savedCounters=PASS");
+        System.out.println("TreeHeartMarketCheck PASS stalls=8 offers=16 recovery=PASS lifts=8 savedCounters=PASS"
+                + " retry=PASS concurrent=PASS reload=PASS");
     }
 
     private static void checkSavedCounters(SanctuaryLayout layout) {
@@ -74,6 +83,84 @@ public final class TreeHeartMarketCheck {
                 || TreeHeartMarket.hasCounter(chunk, new SanctuaryLayout(57, 0, 0))) {
             throw new AssertionError("未到访摊位的地形识别错误");
         }
+        checkReadFailures(layout, chunk);
+        checkWorldSwitch(layout, chunk);
+    }
+
+    private static void checkReadFailures(SanctuaryLayout layout, CompoundTag chunk) {
+        var saved = SanctuarySavedData.create();
+        saved.initializeSelected(57, layout);
+        var clock = new AtomicLong();
+        var calls = new AtomicInteger();
+        var first = new CompletableFuture<Optional<CompoundTag>>();
+        var last = new CompletableFuture<Optional<CompoundTag>>();
+        Function<ChunkPos, CompletableFuture<Optional<CompoundTag>>> read = pos -> {
+            if (!pos.equals(new ChunkPos(-513, 255))) throw new AssertionError("读取了其他区块 " + pos);
+            return switch (calls.incrementAndGet()) {
+                case 1 -> first;
+                case 2 -> throw new IllegalStateException("模拟存储层同步拒绝");
+                case 3 -> last;
+                default -> throw new AssertionError("重复读取摊位区块");
+            };
+        };
+        if (saved.checkTreeHeart(read, clock::get).join() || calls.get() != 0) {
+            throw new AssertionError("无快照时触发了存档查询");
+        }
+        saved.markSnapshotInjected("erdtree_snapshot_v1");
+        long delay = TreeHeartMarket.SaveCheck.RETRY_NANOS;
+        var pending = saved.checkTreeHeart(read, clock::get);
+        clock.addAndGet(2 * delay);
+        if (saved.checkTreeHeart(read, clock::get) != pending
+                || !"正在核对树心城地形，请稍后重试。".equals(TreeHeartMarket.guideError(pending))) {
+            throw new AssertionError("慢读取被重复发起或误判为缺席");
+        }
+        first.completeExceptionally(new IOException("模拟首次异步读取失败"));
+        clock.addAndGet(delay - 1);
+        if (saved.checkTreeHeart(read, clock::get) != pending || !pending.isCompletedExceptionally()
+                || !TreeHeartMarket.READ_FAILURE.equals(TreeHeartMarket.guideError(pending))) {
+            throw new AssertionError("异步失败被缓存为缺席或冷却时间过短");
+        }
+        clock.incrementAndGet();
+        var refused = saved.checkTreeHeart(read, clock::get);
+        if (calls.get() != 2 || !TreeHeartMarket.READ_FAILURE.equals(TreeHeartMarket.guideError(refused))
+                || saved.checkTreeHeart(read, clock::get) != refused) {
+            throw new AssertionError("同步失败未限频");
+        }
+        clock.addAndGet(delay);
+        var concurrent = IntStream.range(0, 32).parallel()
+                .mapToObj(i -> saved.checkTreeHeart(read, clock::get)).toList();
+        var retry = concurrent.getFirst();
+        if (calls.get() != 3 || retry.isDone() || concurrent.stream().anyMatch(query -> query != retry)) {
+            throw new AssertionError("并发命令未共享重试");
+        }
+        last.complete(Optional.of(chunk));
+        clock.addAndGet(delay);
+        if (TreeHeartMarket.guideError(retry) != null || !retry.join()
+                || saved.checkTreeHeart(read, clock::get) != retry) {
+            throw new AssertionError("读取恢复后没有保留定位结果");
+        }
+    }
+
+    private static void checkWorldSwitch(SanctuaryLayout layout, CompoundTag chunk) {
+        var saved = SanctuarySavedData.create();
+        saved.initializeSelected(57, layout);
+        saved.markSnapshotInjected("erdtree_snapshot_v1");
+        var oldRead = new CompletableFuture<Optional<CompoundTag>>();
+        var old = saved.checkTreeHeart(pos -> oldRead, System::nanoTime);
+        saved.releaseTreeHeartCheck();
+        var absent = saved.checkTreeHeart(pos -> CompletableFuture.completedFuture(Optional.empty()), () -> 0);
+        oldRead.complete(Optional.of(chunk));
+        if (!old.isCancelled() || oldRead.isCancelled() || absent.join()
+                || !"本世界未找到树心城灯亭。".equals(TreeHeartMarket.guideError(absent))
+                || saved.checkTreeHeart(pos -> { throw new AssertionError("重读已确认的空区块"); }, () -> Long.MAX_VALUE) != absent) {
+            throw new AssertionError("前档的延迟回调干扰了新档结果");
+        }
+        saved.releaseTreeHeartCheck();
+        var slowRead = new CompletableFuture<Optional<CompoundTag>>();
+        var pending = saved.checkTreeHeart(pos -> slowRead, System::nanoTime);
+        saved.markMarketOccupied(83);
+        slowRead.complete(Optional.empty());
+        if (!pending.join() || !saved.treeHeartStatus().join()) throw new AssertionError("迟到的空记录覆盖摊主台账");
     }
 
     private static CompoundTag counterBlock(String id, BlockPos pos) {

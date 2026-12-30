@@ -3,8 +3,12 @@ package local.plaincraft.erdtreesanctuary;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -24,12 +28,15 @@ import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.chunk.storage.ChunkStorage;
 import net.minecraft.world.phys.AABB;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** 树心城西南灯亭。八层共用同一根竖轴，只在玩家走到这一层时安置摊主。 */
 final class TreeHeartMarket {
+    private static final Logger LOGGER = LoggerFactory.getLogger(GoldenErdtreeSanctuaryMod.MOD_ID);
     static final int CHECK_INTERVAL = 40;
+    static final String READ_FAILURE = "树心城存档读取失败，请稍后重试。";
 
     record Stall(int floor, String name, VillagerProfession trade, Item product, int quantity, Item souvenir) {
         BlockPos position(SanctuaryLayout layout) {
@@ -62,19 +69,40 @@ final class TreeHeartMarket {
     );
 
     // 旧档只记录了快照格式。只读本世界已保存的一个区块，不申请区块票，也不依赖当前整合包的地形版本。
-    static CompletableFuture<Boolean> findInSave(ChunkStorage storage, SanctuaryLayout layout) {
-        ChunkPos column = new ChunkPos(STALLS.getFirst().position(layout));
-        try {
-            return storage.read(column)
-                .thenApply(chunk -> chunk.isPresent() && hasCounter(chunk.get(), layout))
-                .exceptionally(error -> {
-                    GoldenErdtreeSanctuaryMod.LOGGER.warn("读取树心城摊位记录失败 {}", column, error);
-                    return false;
-                });
-        } catch (RuntimeException error) {
-            GoldenErdtreeSanctuaryMod.LOGGER.warn("无法读取树心城摊位记录 {}", column, error);
-            return CompletableFuture.completedFuture(false);
+    static final class SaveCheck {
+        static final long RETRY_NANOS = TimeUnit.SECONDS.toNanos(5);
+        final CompletableFuture<Boolean> result;
+        private volatile long failedAt;
+
+        SaveCheck(SanctuaryLayout layout, Function<ChunkPos, CompletableFuture<Optional<CompoundTag>>> reader,
+                  LongSupplier clock) {
+            ChunkPos column = new ChunkPos(STALLS.getFirst().position(layout));
+            CompletableFuture<Boolean> read;
+            try {
+                read = reader.apply(column).thenApply(chunk -> chunk.isPresent() && hasCounter(chunk.get(), layout));
+            } catch (RuntimeException error) {
+                read = CompletableFuture.failedFuture(error);
+            }
+            // 从本次失败结束时开始计时。迟到的回调只接触本次检查，不影响后续读档。
+            result = read.whenComplete((present, error) -> {
+                if (error != null) {
+                    failedAt = clock.getAsLong();
+                    LOGGER.warn("读取树心城摊位记录失败 {}", column, error);
+                }
+            });
         }
+
+        boolean retryDue(long now) {
+            return result.isCompletedExceptionally() && now - failedAt >= RETRY_NANOS;
+        }
+    }
+
+    static String guideError(CompletableFuture<Boolean> status) {
+        return switch (status.state()) {
+            case RUNNING -> "正在核对树心城地形，请稍后重试。";
+            case FAILED, CANCELLED -> READ_FAILURE;
+            case SUCCESS -> status.resultNow() ? null : "本世界未找到树心城灯亭。";
+        };
     }
 
     static boolean hasCounter(CompoundTag chunk, SanctuaryLayout layout) {
@@ -128,7 +156,7 @@ final class TreeHeartMarket {
             vendor.setOffers(stall.stock());
             if (level.addFreshEntity(vendor)) {
                 data.markMarketOccupied(stall.floor());
-                GoldenErdtreeSanctuaryMod.LOGGER.info("树心城摊主 {} 已入驻 {}", stall.name(), feet);
+                LOGGER.info("树心城摊主 {} 已入驻 {}", stall.name(), feet);
             }
         }
     }

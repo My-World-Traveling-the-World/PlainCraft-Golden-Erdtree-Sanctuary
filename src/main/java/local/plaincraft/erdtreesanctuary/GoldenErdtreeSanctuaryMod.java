@@ -43,7 +43,7 @@ import java.util.UUID;
 
 public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
     public static final String MOD_ID = "plaincraft_erdtree_sanctuary";
-    static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     public static final ResourceKey<Biome> SANCTUARY_BIOME = ResourceKey.create(
         Registries.BIOME, ResourceLocation.fromNamespaceAndPath(MOD_ID, "erdtree_sanctuary")
     );
@@ -138,6 +138,7 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
         });
         ServerWorldEvents.UNLOAD.register((server, level) -> {
             if (level.dimension() == Level.OVERWORLD) {
+                data(level).releaseTreeHeartCheck();
                 SanctuaryRuntime.unmarkOverworldSource(
                     level.getChunkSource().getGenerator().getBiomeSource());
                 SanctuaryRuntime.unregister(level.getChunkSource().randomState().sampler());
@@ -165,8 +166,12 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                             context.getSource().sendSuccess(() -> Component.literal(
                                 "黄金树圣域中心: X=" + layout.centerX() + " Z=" + layout.centerZ()
                             ), false);
-                            saved.treeHeartStatus().thenAcceptAsync(present -> {
-                                if (present && level.getServer().overworld() == level) {
+                            var check = saved.checkTreeHeart(level.getChunkSource().chunkMap);
+                            check.whenCompleteAsync((present, error) -> {
+                                if (check.isCancelled() || level.getServer().overworld() != level) return;
+                                if (error != null) {
+                                    context.getSource().sendFailure(Component.literal(TreeHeartMarket.READ_FAILURE));
+                                } else if (present) {
                                     context.getSource().sendSuccess(() -> TreeHeartLift.entry(layout), false);
                                 }
                             }, level.getServer());
@@ -185,10 +190,9 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                         return 0;
                     }
                     SanctuarySavedData saved = data(level);
-                    Boolean present = saved.treeHeartStatus().getNow(null);
-                    if (present == null || !present) {
-                        context.getSource().sendFailure(Component.literal(present == null
-                            ? "正在核对树心城地形，请稍后重试。" : "本世界未找到树心城灯亭。"));
+                    String error = TreeHeartMarket.guideError(saved.checkTreeHeart(level.getChunkSource().chunkMap));
+                    if (error != null) {
+                        context.getSource().sendFailure(Component.literal(error));
                         return 0;
                     }
                     SanctuaryLayout layout = saved.layout();

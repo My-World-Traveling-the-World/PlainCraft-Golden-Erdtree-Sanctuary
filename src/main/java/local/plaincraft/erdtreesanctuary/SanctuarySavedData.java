@@ -3,15 +3,19 @@ package local.plaincraft.erdtreesanctuary;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.storage.ChunkStorage;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.biome.Climate;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
+import java.util.function.LongSupplier;
 
 public final class SanctuarySavedData extends SavedData {
     public static final String ID = "plaincraft_erdtree_sanctuary";
@@ -24,7 +28,7 @@ public final class SanctuarySavedData extends SavedData {
     private boolean lazyTreeMode;
     private boolean snapshotInjected;
     private final Set<Integer> occupiedMarkets = new HashSet<>();
-    private CompletableFuture<Boolean> treeHeartCheck = CompletableFuture.completedFuture(false);
+    private TreeHeartMarket.SaveCheck treeHeartCheck;
     // 实体区块重载时重新观察。缺员记录仅在本次运行、连续两轮都看见空摊时有效。
     private final Map<Integer, Long> missingMarkets = new HashMap<>();
     private String snapshotFormat = "";
@@ -117,24 +121,40 @@ public final class SanctuarySavedData extends SavedData {
         return snapshotInjected;
     }
 
-    void checkTreeHeart(ChunkStorage storage) {
-        if (snapshotInjected && occupiedMarkets.isEmpty()) {
-            treeHeartCheck = TreeHeartMarket.findInSave(storage, layout());
-        }
+    CompletableFuture<Boolean> checkTreeHeart(ChunkStorage storage) {
+        return checkTreeHeart(storage::read, System::nanoTime);
     }
 
-    CompletableFuture<Boolean> treeHeartStatus() {
+    synchronized CompletableFuture<Boolean> checkTreeHeart(
+            Function<ChunkPos, CompletableFuture<Optional<CompoundTag>>> reader, LongSupplier clock) {
+        if (snapshotInjected && occupiedMarkets.isEmpty()
+                && (treeHeartCheck == null || treeHeartCheck.retryDue(clock.getAsLong()))) {
+            treeHeartCheck = new TreeHeartMarket.SaveCheck(layout(), reader, clock);
+        }
+        return treeHeartStatus();
+    }
+
+    synchronized CompletableFuture<Boolean> treeHeartStatus() {
         if (snapshotInjected && !occupiedMarkets.isEmpty()) return CompletableFuture.completedFuture(true);
-        return treeHeartCheck;
+        return treeHeartCheck == null ? CompletableFuture.completedFuture(false) : treeHeartCheck.result;
+    }
+
+    synchronized void releaseTreeHeartCheck() {
+        // 只取消本世界等待命令反馈的派生任务，存储层自行管理原始读请求。
+        if (treeHeartCheck != null) treeHeartCheck.result.cancel(false);
+        treeHeartCheck = null;
     }
 
     boolean marketOccupied(int floor) {
         return occupiedMarkets.contains(floor);
     }
 
-    void markMarketOccupied(int floor) {
+    synchronized void markMarketOccupied(int floor) {
         missingMarkets.remove(floor);
-        if (occupiedMarkets.add(floor)) setDirty();
+        if (occupiedMarkets.add(floor)) {
+            if (treeHeartCheck != null) treeHeartCheck.result.complete(true);
+            setDirty();
+        }
     }
 
     boolean marketReadyForArrival(int floor, long tick) {
