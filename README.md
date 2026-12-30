@@ -4,9 +4,9 @@
 
 ### PlainCraft Golden Erdtree Sanctuary
 
-**沿水镜林的弓桥寻路，在林间灯市歇脚，再循南根旋梯登上抱枝村。**
+**从抱枝门走进树心灯市，循八封信穿过环街与枝村，登临树冠的日轮殿。**
 
-[![Version](https://img.shields.io/badge/Version-0.7.18-gold?style=flat-square)](gradle.properties)
+[![Version](https://img.shields.io/badge/Version-0.7.21-gold?style=flat-square)](gradle.properties)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62b47a?style=flat-square)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric%20Loader-%3E%3D0.16.0-dbd0b4?style=flat-square)](https://fabricmc.net/)
 [![Java](https://img.shields.io/badge/Java-21-orange?style=flat-square)](https://adoptium.net/)
@@ -20,19 +20,19 @@
 
 ## 🌳 黄金树圣域三维图鉴
 
-**V2 · 新世界实测版**　先看河岸与十二处新聚落的起伏，再从屋外切到室内，检查门廊、柜台和楼梯。
+**V2 · 树心城**　沿着嵌地灯走过四道根门，八层环街里住着各行各业的摊主。到西南角的白金灯亭读第一封信，出门时记得带上柜台里的补给。[游览与交易](docs/guide/gameplay.md#树心城与八封信)
 
 [![黄金树圣域 V2 三维预览，点击在 GitHub 旋转查看](docs/gallery/preview.jpg)](docs/gallery/erdtree.stl)
 
 **[在 GitHub 旋转查看黄金树](docs/gallery/erdtree.stl)** · **[下载完整全景 ZIP](https://github.com/My-World-Traveling-the-World/PlainCraft-Golden-Erdtree-Sanctuary/archive/refs/heads/main.zip)** · [取景导览](docs/README.md)
 
-**默认进入全景，共 737 个取景点。** 解压完整 ZIP，保留 `docs/gallery/terrain/`，双击根目录的 `index.html`。从地图进入街区，搜索 1,104 个门牌，点「门面」或「檐脊」看外观，右上角「全景」返回。只下载 HTML 时可浏览街区单册。
+**1∶1 图鉴含 1,083 个取景点和 1,278 个门牌。** 解压完整 ZIP，保留 `docs/gallery/terrain/`，双击根目录的 `index.html`。「冠顶 · 水梯到日轮殿」展示三道灯门。切到「八封信」查看各层摊亭，搜索「晨星长街 织染坊」可以剖开房屋。右上角的「全景」回到整棵树。
 
 沿林岸走进木屋群。窗下用木托接住叶簇，门楣嵌入蜂巢与暖色纹样。沿十二片聚落的房檐看过去，八种旧屋形上穿插铜色瓦垄、琥珀灯和翘起的脊端。
 
 ![曙色港门面、林间屋脊与蓝瓷道蜂糖铺](docs/gallery/facades.jpg)
 
-整合包本轮使用第十五轮地形，共 104 个区域文件、82,900 个区块。整包解压后可离线打开。新世界安装还需对应的 MCA 地形包，旧版 Voxy 远景已暂停自动导入，待加载完成后重新提取。[V2 快照与远景设置](快照安装说明.md)
+新建世界使用第二十轮树心城地形，共 104 个区域文件、82,900 个区块。整合包另行提供对应的 MCA 地形包。旧版 Voxy 远景已暂停自动导入，待加载完成后重新提取。[V2 快照与远景设置](快照安装说明.md)
 
 点击封面可旋转查看树冠和根系的缩略模型。街区单册收录 **71 组、500 个逐方块镜头**。在「抱枝村」的第一幅取景里选一处目的地，拖动「沿路取景」，可以逐级登上南根的旋梯。
 
@@ -70,7 +70,7 @@
 
 黄金树圣域是「云游四海」的主世界生成模组。从黄金树下的圣树之庭出发，穿过圣域与外围林地，直到 **2,600 格**外的自然过渡带边缘，沿途四种专属群系都在默认开启的和平区内。
 
-- **寻找黄金树**　拥有 2 级命令权限的玩家可用 `/erdtree sanctuary locate` 查询圣域中心的 X、Z 坐标。[玩法与命令](docs/guide/gameplay.md)
+- **寻找黄金树**　拥有 2 级命令权限的玩家可用 `/erdtree sanctuary locate` 查询圣域中心。存档里有树心城时，命令还会标出抱枝门。到达树心城后，所有玩家都可用 `/erdtree sanctuary guide` 查询灯亭位置和水梯方向。[玩法与命令](docs/guide/gameplay.md)
 - **调整落叶和光点**　按 `G` 打开粒子设置，在关闭、低、中、高和电影级之间切换。每位玩家可独立设置。[画质与快捷键](docs/guide/gameplay.md)
 - **创建新世界**　模组可载入预制的 `.mca` 地形和 Voxy 远景。缺少地形快照时，黄金树会随区块加载逐步生成。[配置与快照目录](docs/guide/configuration.md)
 

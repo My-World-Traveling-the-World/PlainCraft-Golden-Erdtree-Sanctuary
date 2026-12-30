@@ -75,3 +75,11 @@ def checkMca = tasks.register('checkMca', JavaExec) {
     mainClass = 'local.plaincraft.erdtreesanctuary.McaRegionRelocatorCheck'
 }
 check.dependsOn(checkMca)
+
+def checkTreeMarket = tasks.register('checkTreeMarket', JavaExec) {
+    dependsOn mcaTestClasses
+    classpath = sourceSets.mcaTest.output + sourceSets.mcaTest.compileClasspath
+    workingDir = layout.buildDirectory.get().asFile
+    mainClass = 'local.plaincraft.erdtreesanctuary.TreeHeartMarketCheck'
+}
+check.dependsOn(checkTreeMarket)

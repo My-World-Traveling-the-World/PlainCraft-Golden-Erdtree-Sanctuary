@@ -3,11 +3,15 @@ package local.plaincraft.erdtreesanctuary;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.chunk.storage.ChunkStorage;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.level.biome.Climate;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 public final class SanctuarySavedData extends SavedData {
     public static final String ID = "plaincraft_erdtree_sanctuary";
@@ -19,6 +23,10 @@ public final class SanctuarySavedData extends SavedData {
     private boolean treeStarted;
     private boolean lazyTreeMode;
     private boolean snapshotInjected;
+    private final Set<Integer> occupiedMarkets = new HashSet<>();
+    private CompletableFuture<Boolean> treeHeartCheck = CompletableFuture.completedFuture(false);
+    // 实体区块重载时重新观察。缺员记录仅在本次运行、连续两轮都看见空摊时有效。
+    private final Map<Integer, Long> missingMarkets = new HashMap<>();
     private String snapshotFormat = "";
     private boolean externalHydrologyInitialized;
     private SanctuaryExternalHydrology externalHydrology = SanctuaryExternalHydrology.empty();
@@ -37,6 +45,9 @@ public final class SanctuarySavedData extends SavedData {
         data.treeStarted = tag.getBoolean("TreeStarted");
         data.lazyTreeMode = tag.contains("LazyTreeMode") ? tag.getBoolean("LazyTreeMode") : !data.treeStarted;
         data.snapshotInjected = tag.getBoolean("SnapshotInjected");
+        for (int floor : tag.getIntArray("TreeHeartMarkets")) {
+            data.occupiedMarkets.add(floor);
+        }
         data.snapshotFormat = tag.getString("SnapshotFormat");
         data.externalHydrologyInitialized = tag.getInt("ExternalHydrologyVersion") == EXTERNAL_HYDROLOGY_VERSION;
         if (data.externalHydrologyInitialized && tag.contains("ExternalHydrology")) {
@@ -106,6 +117,32 @@ public final class SanctuarySavedData extends SavedData {
         return snapshotInjected;
     }
 
+    void checkTreeHeart(ChunkStorage storage) {
+        if (snapshotInjected && occupiedMarkets.isEmpty()) {
+            treeHeartCheck = TreeHeartMarket.findInSave(storage, layout());
+        }
+    }
+
+    CompletableFuture<Boolean> treeHeartStatus() {
+        if (snapshotInjected && !occupiedMarkets.isEmpty()) return CompletableFuture.completedFuture(true);
+        return treeHeartCheck;
+    }
+
+    boolean marketOccupied(int floor) {
+        return occupiedMarkets.contains(floor);
+    }
+
+    void markMarketOccupied(int floor) {
+        missingMarkets.remove(floor);
+        if (occupiedMarkets.add(floor)) setDirty();
+    }
+
+    boolean marketReadyForArrival(int floor, long tick) {
+        if (!marketOccupied(floor)) return true;
+        Long previous = missingMarkets.put(floor, tick);
+        return previous != null && tick - previous == TreeHeartMarket.CHECK_INTERVAL;
+    }
+
     public String snapshotFormat() {
         return snapshotFormat;
     }
@@ -147,6 +184,7 @@ public final class SanctuarySavedData extends SavedData {
         tag.putBoolean("TreeStarted", treeStarted);
         tag.putBoolean("LazyTreeMode", lazyTreeMode);
         tag.putBoolean("SnapshotInjected", snapshotInjected);
+        tag.putIntArray("TreeHeartMarkets", occupiedMarkets.stream().mapToInt(Integer::intValue).sorted().toArray());
         tag.putString("SnapshotFormat", snapshotFormat);
         tag.putInt("ExternalHydrologyVersion", EXTERNAL_HYDROLOGY_VERSION);
         tag.put("ExternalHydrology", externalHydrology.save());

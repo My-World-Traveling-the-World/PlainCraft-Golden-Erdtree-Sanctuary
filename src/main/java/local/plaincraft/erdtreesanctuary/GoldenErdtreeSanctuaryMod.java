@@ -6,6 +6,7 @@ import local.plaincraft.erdtreesanctuary.peace.SanctuaryPeacefulZone;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerWorldEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
@@ -42,7 +43,7 @@ import java.util.UUID;
 
 public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
     public static final String MOD_ID = "plaincraft_erdtree_sanctuary";
-    private static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     public static final ResourceKey<Biome> SANCTUARY_BIOME = ResourceKey.create(
         Registries.BIOME, ResourceLocation.fromNamespaceAndPath(MOD_ID, "erdtree_sanctuary")
     );
@@ -121,6 +122,7 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                 ? data.initialize(level.getSeed(), sampler)
                 : data.initializeSelected(level.getSeed(), selected);
             ErdtreeSnapshotInstaller.Result snapshot = ErdtreeSnapshotInstaller.install(level, data, layout, newWorld);
+            data.checkTreeHeart(level.getChunkSource().chunkMap);
             SanctuaryExternalHydrology externalHydrology = data.externalHydrology(level, layout);
             var biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
             SanctuaryRuntime.register(sampler, layout,
@@ -149,6 +151,7 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
         });
         // 和平区的世界加载监听需要在圣域布局初始化之后执行。
         SanctuaryPeacefulZone.register();
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register(TreeHeartLift::allowDamage);
         ServerTickEvents.END_WORLD_TICK.register(this::tickWorld);
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
             Commands.literal("erdtree").then(Commands.literal("sanctuary")
@@ -156,12 +159,17 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                     .requires(source -> source.hasPermission(2))
                     .executes(context -> {
                         try {
-                            ServerLevel level = context.getSource().getLevel();
-                            if (level == null) level = context.getSource().getServer().overworld();
-                            SanctuaryLayout layout = data(level).initialize(level.getSeed());
+                            ServerLevel level = context.getSource().getServer().overworld();
+                            SanctuarySavedData saved = data(level);
+                            SanctuaryLayout layout = saved.initialize(level.getSeed());
                             context.getSource().sendSuccess(() -> Component.literal(
                                 "黄金树圣域中心: X=" + layout.centerX() + " Z=" + layout.centerZ()
                             ), false);
+                            saved.treeHeartStatus().thenAcceptAsync(present -> {
+                                if (present && level.getServer().overworld() == level) {
+                                    context.getSource().sendSuccess(() -> TreeHeartLift.entry(layout), false);
+                                }
+                            }, level.getServer());
                             return Command.SINGLE_SUCCESS;
                         } catch (RuntimeException exception) {
                             LOGGER.error("Failed to locate the Golden Erdtree sanctuary", exception);
@@ -169,6 +177,31 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                             return 0;
                         }
                     }))
+                .then(Commands.literal("guide").executes(context -> {
+                    ServerPlayer player = context.getSource().getPlayerOrException();
+                    ServerLevel level = player.serverLevel();
+                    if (level.dimension() != Level.OVERWORLD) {
+                        context.getSource().sendFailure(Component.literal("请在主世界查询树心城路线。"));
+                        return 0;
+                    }
+                    SanctuarySavedData saved = data(level);
+                    Boolean present = saved.treeHeartStatus().getNow(null);
+                    if (present == null || !present) {
+                        context.getSource().sendFailure(Component.literal(present == null
+                            ? "正在核对树心城地形，请稍后重试。" : "本世界未找到树心城灯亭。"));
+                        return 0;
+                    }
+                    SanctuaryLayout layout = saved.layout();
+                    if (Math.abs(player.getX() - layout.centerX()) > 360
+                            || Math.abs(player.getZ() - layout.centerZ()) > 360) {
+                        context.getSource().sendFailure(Component.literal("靠近黄金树后可查询树心城路线。"));
+                        return 0;
+                    }
+                    int floor = player.getBlockY() - 1;
+                    context.getSource().sendSuccess(() -> floor < TreeHeartMarket.STALLS.getFirst().floor()
+                        ? TreeHeartLift.entry(layout) : TreeHeartLift.directions(layout, floor), false);
+                    return Command.SINGLE_SUCCESS;
+                }))
                 .then(Commands.literal("particles")
                     .executes(context -> {
                         ServerPlayer player = context.getSource().getPlayerOrException();
@@ -197,6 +230,9 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
     private void tickWorld(ServerLevel level) {
         if (level.dimension() != Level.OVERWORLD) return;
         SanctuarySavedData worldData = data(level);
+        if (worldData.snapshotInjected() && level.getGameTime() % TreeHeartMarket.CHECK_INTERVAL == 0) {
+            TreeHeartMarket.welcomeVisitors(level, worldData);
+        }
         spawnSanctuaryParticles(level, worldData);
         if (level.getGameTime() % 160 == 0) {
             playSanctuaryAmbience(level);
