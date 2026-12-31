@@ -52,8 +52,11 @@ public final class ErdtreeSnapshotInstaller {
 
     public static synchronized SanctuaryLayout selectLayout(ServerLevel level) {
         return CENTERS.computeIfAbsent(level, world -> {
+            SnapshotProgress.stage("选择位置");
             SanctuaryLayout chosen = readLayout(world);
-            return chosen != null ? chosen : SanctuaryLayout.select(world.getSeed(), world.getChunkSource().randomState().sampler());
+            SanctuaryLayout layout = chosen != null ? chosen : SanctuaryLayout.select(world.getSeed(), world.getChunkSource().randomState().sampler());
+            SnapshotProgress.stage("位置已确定");
+            return layout;
         });
     }
 
@@ -227,11 +230,13 @@ public final class ErdtreeSnapshotInstaller {
                     .map(target -> new RegionTarget(target.source(), publication.staged(target.destination())))
                     .toList();
                 Map<String, String> hashes = new ConcurrentHashMap<>();
+                SnapshotProgress.count("搬迁地形区域", 0, staged.size());
                 RewriteSummary rewrite = rewriteRegions(
                     staged, offsetChunksX, offsetChunksZ, manifest.data_version, hashes
                 );
                 publication.prepared(input.sha256(), rewrite.chunks(), hashes);
             }
+            SnapshotProgress.stage("提交地形区域");
             publication.publish(destinations);
             long chunks = publication.chunks();
             Marker marker = new Marker(
@@ -244,9 +249,11 @@ public final class ErdtreeSnapshotInstaller {
             data.markSnapshotInjected(FORMAT);
             finishPublication(wal, world, publication.transaction());
             optionalVoxy(() -> {
+                SnapshotProgress.stage("准备 Voxy 远景");
                 VoxyLodSnapshotInstaller.Result voxyLod = VoxyLodSnapshotInstaller.install(
                     level, layout, snapshot, worldRoot
                 );
+                SnapshotProgress.voxyResult(voxyLod);
                 if (voxyLod.fallbackImporterRecommended()) {
                     prepareVoxyImport(worldRoot, targets);
                 } else if (voxyLod.installed()) {
@@ -280,6 +287,7 @@ public final class ErdtreeSnapshotInstaller {
         try {
             task.run();
         } catch (Exception | LinkageError exception) {
+            SnapshotProgress.voxyResult(VoxyLodSnapshotInstaller.Result.FAILED);
             LOGGER.warn("地形已提交，Voxy 可选远景导入失败", exception);
         }
     }
@@ -295,9 +303,11 @@ public final class ErdtreeSnapshotInstaller {
             }
             Files.writeString(pending, FORMAT, StandardCharsets.UTF_8);
             System.setProperty(VOXY_IMPORT_STATE_PROPERTY, "pending");
+            SnapshotProgress.voxyStatus("等待 MCA 远景导入");
             LOGGER.info("Prepared {} hard-linked Region files for Voxy loading-screen import.", targets.size());
         } catch (Exception exception) {
             System.setProperty(VOXY_IMPORT_STATE_PROPERTY, "failed");
+            SnapshotProgress.voxyStatus("远景转交失败");
             LOGGER.warn("Unable to prepare Voxy snapshot import links; MCA injection remains valid.", exception);
             try {
                 cleanupVoxyImport(directory, pending);
@@ -448,6 +458,7 @@ public final class ErdtreeSnapshotInstaller {
                 RegionRewriteResult rewritten = completion.take().get();
                 McaRegionRelocator.Result result = rewritten.result();
                 completed++;
+                SnapshotProgress.count("搬迁地形区域", completed, targets.size());
                 chunks += result.chunks();
                 sourceBytes += result.sourceBytes();
                 outputBytes += result.outputBytes();

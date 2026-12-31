@@ -65,6 +65,7 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        SnapshotProgress.register();
         Function<ServerLevel, int[]> center = world -> {
             SanctuarySavedData saved = data(world);
             SanctuaryLayout layout = saved.initialized() ? saved.layout() : ErdtreeSnapshotInstaller.selectLayout(world);
@@ -116,14 +117,19 @@ public final class GoldenErdtreeSanctuaryMod implements ModInitializer {
                 level.getChunkSource().getGenerator().getBiomeSource());
             SanctuarySavedData data = data(level);
             boolean newWorld = !data.initialized();
+            SnapshotProgress.stage(newWorld ? "选择位置" : "检查存档");
             var sampler = level.getChunkSource().randomState().sampler();
             SanctuaryLayout selected = newWorld ? ErdtreeSnapshotInstaller.selectLayout(level) : null;
             SanctuaryLayout layout = selected == null
                 ? data.initialize(level.getSeed(), sampler)
                 : data.initializeSelected(level.getSeed(), selected);
+            SnapshotProgress.stage("核对地形快照");
             ErdtreeSnapshotInstaller.Result snapshot = ErdtreeSnapshotInstaller.install(level, data, layout, newWorld);
+            SnapshotProgress.terrainResult(snapshot);
             data.checkTreeHeart(level.getChunkSource().chunkMap);
+            if (snapshot == ErdtreeSnapshotInstaller.Result.INJECTED) SnapshotProgress.stage("衔接外围河道");
             SanctuaryExternalHydrology externalHydrology = data.externalHydrology(level, layout);
+            if (snapshot == ErdtreeSnapshotInstaller.Result.INJECTED) SnapshotProgress.finishVoxy();
             var biomes = level.registryAccess().registryOrThrow(Registries.BIOME);
             SanctuaryRuntime.register(sampler, layout,
                 biomes.getHolderOrThrow(SANCTUARY_CORE_BIOME),
