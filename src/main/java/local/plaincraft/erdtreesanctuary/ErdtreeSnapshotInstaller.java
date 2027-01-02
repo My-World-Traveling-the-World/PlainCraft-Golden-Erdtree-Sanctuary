@@ -77,7 +77,8 @@ public final class ErdtreeSnapshotInstaller {
             for (int candidateIndex = 0; candidateIndex < 64; candidateIndex++) {
                 SanctuaryLayout candidate = SanctuaryLayout.candidate(level.getSeed(), candidateIndex);
                 double error = 0.0;
-                for (int sample = 0; sample < 32; sample++) {
+                // 平方误差只增不减，平分时保留先遍历到的中心。
+                for (int sample = 0; sample < 32 && error < bestError; sample++) {
                     int[] offset = manifest.boundaryOffset(sample);
                     int blockX = candidate.centerX() + offset[0];
                     int blockZ = candidate.centerZ() + offset[1];

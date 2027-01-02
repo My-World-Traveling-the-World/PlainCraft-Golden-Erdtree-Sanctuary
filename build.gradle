@@ -20,6 +20,9 @@ def hugeTreesJar = fileTree(instanceMods) { include '*tanshugetrees-fabric-rebui
 def glitchCoreJar = fileTree(instanceMods) { include '*GlitchCore*.jar' }.singleFile
 def clothConfigJar = fileTree(instanceMods) { include '*cloth-config*.jar' }.singleFile
 def giantNaturalAdditionsJar = fileTree(instanceMods) { include 'giant_natural_additions*.jar' }.singleFile
+def irisJar = providers.gradleProperty('irisJar').map { file(it) }.orElse(providers.provider {
+    fileTree(instanceMods) { include '*iris-fabric-*.jar' }.singleFile
+})
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
@@ -62,6 +65,11 @@ loom {
             sourceSet sourceSets.client
         }
     }
+}
+
+// Only Iris' own uniform interfaces are referenced. Keep the mod optional at runtime.
+dependencies {
+    clientCompileOnly files(irisJar)
 }
 
 // 复用安装器已有编译依赖，直接离线验证区域改写入口与发布事务。

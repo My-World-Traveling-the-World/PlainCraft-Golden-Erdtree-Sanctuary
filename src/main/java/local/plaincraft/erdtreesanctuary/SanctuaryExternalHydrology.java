@@ -264,14 +264,16 @@ public final class SanctuaryExternalHydrology {
                 Holder<Biome> biome = sampleBiome(biomeSource, sampler, blockX, seaLevel, blockZ);
                 String biomeId = biomeId(biome);
                 if (!outlet.acceptsDirection(blockX, blockZ) || !outlet.acceptsWater(biomeId)) continue;
+                // 保持群系采样顺序。高度惩罚非负，先按分数下界排除，再为有望胜出的点查海床。
+                double baseScore = Math.hypot(blockX - outlet.x, blockZ - outlet.z) + Math.abs(angleOffset) * 520.0;
+                if (best != null && baseScore >= best.score) continue;
                 int top = heights.top(blockX, blockZ);
                 if (top > seaLevel + 30 || top > outlet.maxTargetHeight()) continue;
-                if (outlet.measured() && !heights.hasWater(blockX, blockZ, top)) continue;
-                double routeLength = Math.hypot(blockX - outlet.x, blockZ - outlet.z);
-                double score = routeLength + Math.abs(angleOffset) * 520.0
+                double score = baseScore
                     + Math.max(0, top - seaLevel - 3) * 28.0 + Math.abs(top - seaLevel) * 2.5;
-                Target candidate = new Target(outlet, blockX, blockZ, top, score, true, biomeId);
-                if (best == null || candidate.score < best.score) best = candidate;
+                if (best != null && score >= best.score) continue;
+                if (outlet.measured() && !heights.hasWater(blockX, blockZ, top)) continue;
+                best = new Target(outlet, blockX, blockZ, top, score, true, biomeId);
             }
         }
         if (best == null) return null;
@@ -283,14 +285,15 @@ public final class SanctuaryExternalHydrology {
                 Holder<Biome> biome = sampleBiome(biomeSource, sampler, blockX, seaLevel, blockZ);
                 String biomeId = biomeId(biome);
                 if (!outlet.acceptsDirection(blockX, blockZ) || !outlet.acceptsWater(biomeId)) continue;
+                double routeLength = Math.hypot(blockX - outlet.x, blockZ - outlet.z);
+                if (routeLength >= refined.score) continue;
                 int top = heights.top(blockX, blockZ);
                 if (top > outlet.maxTargetHeight()) continue;
-                if (outlet.measured() && !heights.hasWater(blockX, blockZ, top)) continue;
-                double score = Math.hypot(blockX - outlet.x, blockZ - outlet.z)
+                double score = routeLength
                     + Math.max(0, top - seaLevel - 3) * 30.0 + Math.abs(top - seaLevel) * 2.5;
-                if (score < refined.score) {
-                    refined = new Target(outlet, blockX, blockZ, top, score, true, biomeId);
-                }
+                if (score >= refined.score) continue;
+                if (outlet.measured() && !heights.hasWater(blockX, blockZ, top)) continue;
+                refined = new Target(outlet, blockX, blockZ, top, score, true, biomeId);
             }
         }
         return refined;
@@ -350,12 +353,13 @@ public final class SanctuaryExternalHydrology {
                 int blockX = (int)Math.round(baseX + normalX * offset);
                 int blockZ = (int)Math.round(baseZ + normalZ * offset);
                 if (outlet.measured() && !outlet.acceptsDirection(blockX, blockZ)) continue;
-                int top = heights.top(blockX, blockZ);
                 String biomeId = biomeId(sampleBiome(biomeSource, sampler, blockX, seaLevel, blockZ));
-                double heightCost = Math.abs(top - expectedTop) * 2.4
-                    + Math.max(0.0, top - expectedTop) * 7.5;
                 double movementCost = Math.abs(offset - previousOffset) * 0.075 + Math.abs(offset) * 0.008;
                 double riverReward = isRiverLike(biomeId) ? 72.0 : 0.0;
+                if (movementCost - riverReward >= bestCost) continue;
+                int top = heights.top(blockX, blockZ);
+                double heightCost = Math.abs(top - expectedTop) * 2.4
+                    + Math.max(0.0, top - expectedTop) * 7.5;
                 double cost = heightCost + movementCost - riverReward;
                 if (cost < bestCost) {
                     bestCost = cost;

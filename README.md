@@ -6,7 +6,7 @@
 
 **循八封信登上树冠的日轮殿，再到林间找一座藏在龟背上的花园。**
 
-[![Version](https://img.shields.io/badge/Version-0.7.23-gold?style=flat-square)](gradle.properties)
+[![Version](https://img.shields.io/badge/Version-0.7.25-gold?style=flat-square)](gradle.properties)
 [![Minecraft](https://img.shields.io/badge/Minecraft-1.21.1-62b47a?style=flat-square)](https://www.minecraft.net/)
 [![Fabric Loader](https://img.shields.io/badge/Fabric%20Loader-%3E%3D0.16.0-dbd0b4?style=flat-square)](https://fabricmc.net/)
 [![Java](https://img.shields.io/badge/Java-21-orange?style=flat-square)](https://adoptium.net/)
@@ -107,7 +107,8 @@
 
 从黄金树下的圣树之庭出发，穿过圣域与外围林地，直到 **2,600 格**外的自然过渡带边缘，沿途四种专属群系都在默认开启的和平区内。
 
-- **创建新世界**　客户端使用模组 `0.7.23` 和第二十七轮「日月星羽」地形副本。整合包另行提供游戏用的 MCA 快照，含 104 个区域文件、82,900 个区块。当前暂停 Voxy 远景自动导入。缺少地形快照时，黄金树随区块加载逐步生成。[V2 快照安装说明](快照安装说明.md)
+- **创建新世界**　客户端使用模组 `0.7.25` 和第二十七轮「日月星羽」地形副本。整合包另行提供游戏用的 MCA 快照，含 104 个区域文件、82,900 个区块。Voxy 导入按快照目录中的开关执行。缺少地形快照时，黄金树随区块加载逐步生成。[V2 快照安装说明](快照安装说明.md)
+- **光影与远景**　配套的 Photon 会按当前存档定位树冠和高空平台，给树下露天道路补充白天的散射光。普通地形还会使用近处区块和 Voxy 已读取的山脊、树叶及屋顶高度计算日照。[光影联动说明](HANDOFF.md)
 - **寻找黄金树**　拥有 2 级命令权限的玩家可用 `/erdtree sanctuary locate` 查询圣域中心。存档里有树心城时，命令还会标出抱枝门。到达树心城后，所有玩家都可用 `/erdtree sanctuary guide` 查询灯亭位置和水梯方向。[玩法与命令](docs/guide/gameplay.md)
 - **调整落叶和光点**　按 `G` 打开粒子设置，在关闭、低、中、高和电影级之间切换。每位玩家可独立设置。[画质与快捷键](docs/guide/gameplay.md)
 
